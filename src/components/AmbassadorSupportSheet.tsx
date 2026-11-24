@@ -1,0 +1,617 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  CalendarPlus,
+  Check,
+  Copy,
+  Gift,
+  Mail,
+  MessageCircle,
+  Phone,
+  Send,
+  ShieldCheck,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import type { AppLanguage, SupportMessage } from '../types/piligrim';
+
+interface AmbassadorSupportSheetProps {
+  open: boolean;
+  initialTab: 'ambassador' | 'support';
+  onClose: () => void;
+  lang: AppLanguage;
+}
+
+const PLAN_PRICES = [
+  { id: 'p2', label: '199 ₽', value: 199 },
+  { id: 'p5', label: '240 ₽', value: 240 },
+  { id: 'p10', label: '500 ₽', value: 500 },
+];
+
+const INITIAL_MESSAGES: SupportMessage[] = [
+  {
+    id: 'm-1',
+    sender: 'support',
+    text: 'Здравствуйте. Напишите сюда или выберите удобный канал связи — ответим по подключению, оплате или партнёрству.',
+    time: 'Сейчас',
+  },
+];
+
+export function AmbassadorSupportSheet({
+  open,
+  initialTab,
+  onClose,
+  lang,
+}: AmbassadorSupportSheetProps) {
+  const isEn = lang === 'en';
+  const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>(initialTab);
+
+  const [lastInitial, setLastInitial] = useState(initialTab);
+  if (open && initialTab !== lastInitial) {
+    setLastInitial(initialTab);
+    setSheetTab(initialTab);
+  }
+
+  // Unit-economics-safe ambassador state:
+  // 10% base (unlocked at 5+ active friends), 15% for major partners (50+ active friends)
+  // Plus +7 free subscription days per paying friend for ordinary users.
+  const [friendsCount, setFriendsCount] = useState(25);
+  const [avgTariff, setAvgTariff] = useState(240);
+  const [balanceRub, setBalanceRub] = useState(1680);
+  const [activeFriends, setActiveFriends] = useState(7);
+  const [bonusDays, setBonusDays] = useState(21);
+  const [payoutOpen, setPayoutOpen] = useState(false);
+  const [payoutTarget, setPayoutTarget] = useState('+7 967 238-77-70 · СБП');
+  const [payoutDone, setPayoutDone] = useState(false);
+
+  const [messages, setMessages] = useState<SupportMessage[]>(INITIAL_MESSAGES);
+  const [draft, setDraft] = useState('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const partnerPct = friendsCount >= 50 ? 15 : 10;
+  const projectedMonthlyRub = useMemo(
+    () => Math.round(friendsCount * avgTariff * (partnerPct / 100)),
+    [friendsCount, avgTariff, partnerPct]
+  );
+  const projectedFreeDays = friendsCount * 7;
+
+  const referralUrl = 'https://pilgrim.app/p/ivan';
+  const promoCode = 'PILGRIM10';
+
+  if (!open) return null;
+
+  const copyText = (key: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 1600);
+  };
+
+  const handleTestReferral = () => {
+    const pct = activeFriends + 1 >= 50 ? 0.15 : 0.1;
+    const bonus = Math.round(avgTariff * pct);
+    setBalanceRub((prev) => prev + bonus);
+    setActiveFriends((prev) => prev + 1);
+    setBonusDays((prev) => prev + 7);
+  };
+
+  const handlePayoutSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (balanceRub < 1500 || activeFriends < 5 || !payoutTarget.trim()) return;
+    setBalanceRub(0);
+    setPayoutOpen(false);
+    setPayoutDone(true);
+    window.setTimeout(() => setPayoutDone(false), 3200);
+  };
+
+  const handleSendMessage = (e?: React.FormEvent, preset?: string) => {
+    e?.preventDefault();
+    const text = (preset ?? draft).trim();
+    if (!text) return;
+    const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, sender: 'user', text, time: now },
+      {
+        id: `s-${Date.now() + 1}`,
+        sender: 'support',
+        text: 'Сообщение добавлено. Нажмите любую кнопку ниже (МАКС, Telegram, WhatsApp или Почта), чтобы отправить обращение напрямую.',
+        time: now,
+      },
+    ]);
+    if (!preset) setDraft('');
+  };
+
+  const latestUserText =
+    [...messages].reverse().find((m) => m.sender === 'user')?.text ??
+    'Здравствуйте! Хочу стать партнёром Pilgrim.';
+  const encodedMsg = encodeURIComponent(latestUserText);
+
+  const contacts = [
+    {
+      id: 'max',
+      name: 'МАКС',
+      value: '+7 967 238-77-70',
+      rawCopy: '89672387770',
+      href: 'tel:+79672387770',
+      actionLabel: isEn ? 'Call' : 'Открыть',
+      icon: Phone,
+    },
+    {
+      id: 'tg',
+      name: 'Telegram',
+      value: '+7 967 238-77-70',
+      rawCopy: '+79672387770',
+      href: 'https://t.me/+79672387770',
+      actionLabel: isEn ? 'Message' : 'Написать',
+      icon: Send,
+    },
+    {
+      id: 'wa',
+      name: 'WhatsApp',
+      value: '+7 967 238-77-70',
+      rawCopy: '+79672387770',
+      href: `https://wa.me/79672387770?text=${encodedMsg}`,
+      actionLabel: isEn ? 'Message' : 'Написать',
+      icon: MessageCircle,
+    },
+    {
+      id: 'mail',
+      name: isEn ? 'Email' : 'Почта',
+      value: 'vselin662@gmail.com',
+      rawCopy: 'vselin662@gmail.com',
+      href: `mailto:vselin662@gmail.com?subject=${encodeURIComponent('Pilgrim — обращение')}&body=${encodedMsg}`,
+      actionLabel: isEn ? 'Email' : 'Написать',
+      icon: Mail,
+    },
+  ];
+
+  const canWithdraw = balanceRub >= 1500 && activeFriends >= 5;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? 'Ambassadors and Support' : 'Амбассадоры и поддержка'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full sm:max-w-xl max-h-[88vh] flex flex-col bg-[#0A0D16] border border-[#D6B87C]/25 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl">
+        <div className="pt-3 pb-3 px-5 border-b border-white/[0.08] shrink-0">
+          <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between gap-3">
+            <div
+              className="inline-flex items-center p-1 bg-[#06080E] border border-white/[0.08] rounded-xl"
+              role="tablist"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sheetTab === 'ambassador'}
+                onClick={() => setSheetTab('ambassador')}
+                className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  sheetTab === 'ambassador'
+                    ? 'bg-[#D6B87C] text-[#090B10]'
+                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                }`}
+              >
+                {isEn ? 'Ambassadors' : 'Амбассадоры'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sheetTab === 'support'}
+                onClick={() => setSheetTab('support')}
+                className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  sheetTab === 'support'
+                    ? 'bg-[#D6B87C] text-[#090B10]'
+                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                }`}
+              >
+                {isEn ? 'Support Chat' : 'Чат и поддержка'}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isEn ? 'Close drawer' : 'Закрыть шторку'}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A8A095] hover:text-[#F4EFE6] hover:bg-white/[0.05] cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {sheetTab === 'ambassador' ? (
+            <>
+              <div className="space-y-1.5">
+                <h2 className="font-luxury text-2xl font-semibold text-[#F4EFE6] leading-snug">
+                  {isEn
+                    ? 'Free Pilgrim for yourself + partner income'
+                    : 'Бесплатный Pilgrim себе и пассивный доход с приглашений'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#A8A095] leading-relaxed">
+                  {isEn
+                    ? 'Every paying friend grants +7 free days. From 5 active friends, earn 10% (or 15% at 50+) with every payment.'
+                    : 'За каждого друга — сразу +7 дней подписки себе. От 5 активных друзей открывается вывод деньгами: 10% с каждой оплаты (от 50 друзей — 15%).'}
+                </p>
+              </div>
+
+              {/* 3 sustainable, crystal-clear tiers */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-2xl bg-[#101420] border border-[#D6B87C]/35 space-y-1">
+                  <div className="text-lg font-mono tabular-nums font-semibold text-[#FFF3D6]">
+                    +7 {isEn ? 'days' : 'дней'}
+                  </div>
+                  <div className="text-xs font-semibold text-[#F4EFE6]">
+                    {isEn ? 'For every friend' : 'За каждого друга'}
+                  </div>
+                  <div className="text-[11px] text-[#9B9488] leading-snug">
+                    {isEn
+                      ? '4 friends = a full free month'
+                      : '4–5 друзей полностью окупают вашу подписку'}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-[#101420] border border-[#D6B87C]/20 space-y-1">
+                  <div className="text-lg font-mono tabular-nums font-semibold text-[#E7CFA2]">
+                    10%
+                  </div>
+                  <div className="text-xs font-semibold text-[#F4EFE6]">
+                    {isEn ? 'Partner · 5+ active' : 'Партнёр · от 5 друзей'}
+                  </div>
+                  <div className="text-[11px] text-[#9B9488] leading-snug">
+                    {isEn
+                      ? 'From every payment while friends stay'
+                      : 'С каждой оплаты и продления · без самовыкупа'}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-[#101420] border border-[#D6B87C]/20 space-y-1">
+                  <div className="text-lg font-mono tabular-nums font-semibold text-[#E7CFA2]">
+                    15%
+                  </div>
+                  <div className="text-xs font-semibold text-[#F4EFE6]">
+                    {isEn ? 'Ambassador · 50+ active' : 'Амбассадор · 50+'}
+                  </div>
+                  <div className="text-[11px] text-[#9B9488] leading-snug">
+                    {isEn
+                      ? 'Max rate for channels & creators'
+                      : 'Повышенная ставка для авторов и сообществ'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Simple income & free-days calculator */}
+              <div className="p-4 rounded-2xl bg-[#0F131E] border border-white/[0.08] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#F4EFE6]">
+                    {isEn ? 'Monthly partner estimate' : 'Калькулятор партнёра'}
+                  </span>
+                  <div className="inline-flex items-center gap-1 p-0.5 bg-[#06080E] border border-white/[0.08] rounded-lg">
+                    {PLAN_PRICES.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setAvgTariff(p.value)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-mono tabular-nums cursor-pointer transition-colors ${
+                          avgTariff === p.value
+                            ? 'bg-[#1D2436] text-[#E7CFA2]'
+                            : 'text-[#8E96A8] hover:text-[#F4EFE6]'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="amb-slider" className="text-[#A8A095]">
+                      {isEn ? 'Active subscribers invited:' : 'Активных подписчиков по ссылке:'}
+                    </label>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-[#F4EFE6]">
+                      {friendsCount} {isEn ? 'users' : 'чел.'}
+                    </span>
+                  </div>
+                  <input
+                    id="amb-slider"
+                    type="range"
+                    min={5}
+                    max={250}
+                    step={5}
+                    value={friendsCount}
+                    onChange={(e) => setFriendsCount(Number(e.target.value))}
+                    className="w-full accent-[#D6B87C] cursor-pointer"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/[0.07]">
+                  <div>
+                    <div className="text-[11px] text-[#9B9488]">
+                      {isEn
+                        ? `Your monthly income (${partnerPct}%)`
+                        : `Ваш доход каждый месяц (${partnerPct}%)`}
+                    </div>
+                    <div className="text-lg font-mono tabular-nums font-semibold text-[#E7CFA2] mt-0.5">
+                      +{projectedMonthlyRub.toLocaleString('ru-RU')} ₽/мес
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-[#9B9488]">
+                      {isEn ? 'Or free subscription bonus' : 'Или бонус днями к себе'}
+                    </div>
+                    <div className="text-lg font-mono tabular-nums font-semibold text-[#FFF3D6] mt-0.5">
+                      +{projectedFreeDays} {isEn ? 'days' : 'дн.'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Referral link & promo */}
+              <div className="p-4 rounded-2xl bg-[#101420] border border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#F4EFE6]">
+                    {isEn ? 'Personal link & -10% friend code' : 'Ваша ссылка и промокод другу (-10%)'}
+                  </span>
+                  <span className="font-mono text-[#E7CFA2]">{promoCode}</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={referralUrl}
+                    aria-label={isEn ? 'Referral link' : 'Реферальная ссылка'}
+                    className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.08] text-xs font-mono text-[#DFD8CA]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => copyText('reflink', referralUrl)}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedKey === 'reflink' ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                    {copiedKey === 'reflink'
+                      ? isEn
+                        ? 'Copied'
+                        : 'Скопировано'
+                      : isEn
+                        ? 'Copy'
+                        : 'Копия'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => copyText('promocode', promoCode)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-[#DFD8CA] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-[#E7CFA2]" />
+                    {copiedKey === 'promocode' ? 'Промокод скопирован' : `Скопировать ${promoCode}`}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleTestReferral}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] font-medium cursor-pointer"
+                  >
+                    + Тест: друг продлил (+{Math.round(avgTariff * (activeFriends + 1 >= 50 ? 0.15 : 0.1))} ₽)
+                  </button>
+                </div>
+              </div>
+
+              {/* Balance & payout */}
+              <div className="p-4 rounded-2xl bg-[#101420] border border-white/[0.08] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-xs text-[#9B9488] flex flex-wrap items-center gap-2">
+                      <span>
+                        {activeFriends} {isEn ? 'active friends' : 'активных друзей'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-[#FFF3D6]">
+                        <CalendarPlus className="w-3.5 h-3.5 text-[#E7CFA2]" />+{bonusDays}{' '}
+                        {isEn ? 'free days' : 'дн. себе'}
+                      </span>
+                    </div>
+                    <div className="text-xl font-mono tabular-nums font-semibold text-[#F4EFE6]">
+                      {balanceRub.toLocaleString('ru-RU')} ₽
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canWithdraw}
+                    onClick={() => setPayoutOpen((v) => !v)}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      canWithdraw
+                        ? 'bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] cursor-pointer'
+                        : 'bg-[#181C28] text-[#666E80] cursor-not-allowed'
+                    }`}
+                  >
+                    <Wallet className="w-4 h-4" />
+                    {isEn ? 'Withdraw (1,500 ₽+)' : 'Вывод от 1 500 ₽'}
+                  </button>
+                </div>
+
+                {payoutDone && (
+                  <div className="text-xs text-[#FFF3D6] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#E7CFA2]" />
+                    Заявка оформлена. Перевод на СБП отправляется самозанятым/ИП без комиссии.
+                  </div>
+                )}
+
+                {payoutOpen && (
+                  <form onSubmit={handlePayoutSubmit} className="pt-3 border-t border-white/[0.07] space-y-2.5">
+                    <label htmlFor="payout-dest" className="block text-xs text-[#A8A095]">
+                      СБП или карта (минимум 5 активных друзей, вывод от 1 500 ₽)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="payout-dest"
+                        type="text"
+                        value={payoutTarget}
+                        onChange={(e) => setPayoutTarget(e.target.value)}
+                        className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.1] text-xs font-mono text-[#F4EFE6]"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      >
+                        Отправить
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                  <div className="text-xs text-[#9B9488] flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#E7CFA2]" />
+                    <span>Есть свой канал или 50+ клиентов?</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft('Здравствуйте! Хочу подключиться как амбассадор 15%, моя площадка: ');
+                      setSheetTab('support');
+                    }}
+                    className="text-xs font-semibold text-[#E7CFA2] hover:text-[#FFF3D6] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    Написать напрямую <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <h2 className="font-luxury text-2xl font-semibold text-[#F4EFE6]">
+                  {isEn ? 'Support & Direct Contact' : 'Чат с поддержкой'}
+                </h2>
+
+                <div className="p-3.5 rounded-2xl bg-[#0F131E] border border-white/[0.08] space-y-2.5 max-h-52 overflow-y-auto">
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${
+                        msg.sender === 'user' ? 'items-end' : 'items-start'
+                      }`}
+                    >
+                      <div
+                        className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                          msg.sender === 'user'
+                            ? 'bg-[#D6B87C] text-[#090B10] font-medium'
+                            : 'bg-[#171C2B] text-[#EAE4D8]'
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                      <span className="text-[10px] text-[#7D8599] mt-1 px-1">{msg.time}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Помогите с подключением',
+                    'Хочу стать амбассадором',
+                    'Вопрос по оплате',
+                  ].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => handleSendMessage(undefined, q)}
+                      className="min-h-[36px] px-3 py-1 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+
+                <form onSubmit={handleSendMessage} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={isEn ? 'Write a message...' : 'Напишите ваш вопрос...'}
+                    aria-label={isEn ? 'Support message' : 'Сообщение в поддержку'}
+                    className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.1] text-xs text-[#F4EFE6] placeholder:text-[#666E80] focus:outline-none focus:border-[#D6B87C]"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {isEn ? 'Send' : 'Отправить'}
+                  </button>
+                </form>
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                <div className="text-xs font-medium text-[#A8A095]">
+                  {isEn ? 'Direct channels' : 'Прямые контакты поддержки и партнёрства'}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {contacts.map((c) => {
+                    const Icon = c.icon;
+                    return (
+                      <div
+                        key={c.id}
+                        className="p-3.5 rounded-2xl bg-[#101420] border border-white/[0.08] flex items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-[#181E2E] border border-[#D6B87C]/20 flex items-center justify-center text-[#E7CFA2] shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#F4EFE6]">{c.name}</div>
+                            <div className="text-[11px] font-mono text-[#A8A095] truncate">
+                              {c.value}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => copyText(c.id, c.rawCopy)}
+                            aria-label={`Скопировать ${c.name}`}
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-[#DFD8CA] cursor-pointer"
+                          >
+                            {copiedKey === c.id ? (
+                              <Check className="w-3.5 h-3.5 text-[#E7CFA2]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <a
+                            href={c.href}
+                            target={c.href.startsWith('http') ? '_blank' : undefined}
+                            rel={c.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                            className="min-h-[38px] px-2.5 inline-flex items-center justify-center rounded-lg bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] text-[11px] font-semibold whitespace-nowrap"
+                          >
+                            {c.actionLabel}
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

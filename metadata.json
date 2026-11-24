@@ -1,0 +1,6 @@
+{
+  "name": "Piligrim",
+  "description": "Piligrim — клиент защищённого сетевого туннеля SLN с динамической защитой и управлением устройствами.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
