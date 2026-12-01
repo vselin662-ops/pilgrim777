@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeft,
   BookOpen,
+  ChevronRight,
   ChevronUp,
+  Compass,
   CreditCard,
   Hexagon,
   MessageCircle,
@@ -19,6 +22,7 @@ import { PilgrimBackdrop } from './components/PilgrimBackdrop';
 import { SettingsView } from './components/SettingsView';
 import { SubscriptionView } from './components/SubscriptionView';
 import { pickNextVerseIndex, SYNODAL_VERSES } from './data/bibleVerses';
+import { getVerseStudy } from './data/verseDeepDives';
 import {
   isNativeAndroidBridgeAvailable,
   parseNativeVpnStatus,
@@ -167,6 +171,7 @@ export default function App() {
 
   const [verseIdx, setVerseIdx] = useState<number>(() => pickNextVerseIndex());
   const [commentaryOpen, setCommentaryOpen] = useState(false);
+  const [deepDiveView, setDeepDiveView] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>('ambassador');
   const [disclosureOpen, setDisclosureOpen] = useState(false);
@@ -185,9 +190,11 @@ export default function App() {
   const isEn = lang === 'en';
   const plans = PLANS_BY_LANG[lang];
   const currentVerse = SYNODAL_VERSES[verseIdx] ?? SYNODAL_VERSES[0];
+  const verseStudy = getVerseStudy(currentVerse);
 
   const leftAppRef = useRef(false);
   const prevConnStateRef = useRef<ConnectionState>('disconnected');
+  const modalScrollRef = useRef<HTMLDivElement | null>(null);
 
   const rotateVerse = useCallback(() => {
     setVerseIdx((prev) => pickNextVerseIndex(prev));
@@ -198,13 +205,28 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
-    if (!commentaryOpen) return;
+    if (!commentaryOpen) {
+      setDeepDiveView(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCommentaryOpen(false);
+      if (e.key === 'Escape') {
+        if (deepDiveView) {
+          setDeepDiveView(false);
+        } else {
+          setCommentaryOpen(false);
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commentaryOpen]);
+  }, [commentaryOpen, deepDiveView]);
+
+  useEffect(() => {
+    if (modalScrollRef.current) {
+      modalScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [deepDiveView, commentaryOpen]);
 
   // Rotate Bible verse automatically when user leaves and returns to the app
   useEffect(() => {
@@ -484,19 +506,19 @@ export default function App() {
       <main className="flex-1 min-w-0 relative z-10">
         <div className="max-w-4xl mx-auto px-5 sm:px-8 py-6 sm:py-8">
           {activeTab === 'tunnel' && (
-            <div className="min-h-[calc(100vh-8.5rem)] lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center gap-6 pb-36 lg:pb-24">
+            <div className="min-h-[calc(100vh-8.5rem)] lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center gap-4 pb-[6.75rem] lg:pb-20">
               {/* Luxury Editorial Masthead — Pilgrim & Дорогу осилит идущий */}
-              <header className="w-full text-center pt-1 sm:pt-3 space-y-2.5">
+              <header className="w-full text-center pt-1 sm:pt-3 space-y-2.5 [text-shadow:0_2px_14px_rgba(0,0,0,0.92)]">
                 <h1 className="font-luxury text-4xl sm:text-5xl font-semibold tracking-[0.34em] pl-[0.34em] pilgrim-wordmark uppercase">
                   PILGRIM
                 </h1>
                 <div className="w-32 h-px mx-auto bg-gradient-to-r from-transparent via-[#D6B87C]/60 to-transparent" />
-                <p className="font-luxury text-xl sm:text-2xl font-medium tracking-[0.04em] text-[#E4DAC6]">
+                <p className="font-luxury text-xl sm:text-2xl font-medium tracking-[0.04em] text-[#EFE6D5]">
                   Дорогу осилит идущий
                 </p>
 
                 <div className="pt-1 flex flex-col items-center justify-center gap-1">
-                  <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#D6CEC0]">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#05070B]/55 backdrop-blur-sm border border-white/[0.08] text-xs sm:text-sm font-medium text-[#E8DFCE]">
                     <Shield
                       className={`w-4 h-4 transition-colors duration-300 ${
                         connState === 'connected'
@@ -521,7 +543,7 @@ export default function App() {
                     </span>
                   </div>
                   {connError && connState === 'disconnected' && (
-                    <p className="text-xs text-rose-300/90 text-center max-w-xs" role="status">
+                    <p className="text-xs text-rose-300/95 bg-[#05070B]/70 px-3 py-1 rounded-lg text-center max-w-xs" role="status">
                       {isEn
                         ? 'Unable to reach channel. Try again in a moment.'
                         : 'Не удалось установить канал. Повторите попытку.'}
@@ -548,43 +570,41 @@ export default function App() {
                 </AnimatePresence>
               </div>
 
-              {/* Single non-repeating Synodal verse per visit — opens chronology & chapter context */}
+              {/* Single non-repeating Synodal verse at the very bottom — no heavy box blocking art, sharp halo shadow for bright paintings */}
               <section
                 aria-label={isEn ? 'Synodal Bible verse' : 'Синодальная Библия'}
-                className="relative z-20 w-full max-w-xl mx-auto px-2 text-center space-y-2.5"
+                className="relative z-20 w-full max-w-xl mx-auto px-3 text-center space-y-1"
               >
-                <p className="font-luxury text-lg sm:text-[22px] leading-relaxed font-medium text-[#F4EFE6]">
+                <p className="font-luxury text-[15px] sm:text-[19px] leading-[1.48] font-medium text-[#FFF9EE] [text-shadow:0_1px_2px_rgba(0,0,0,1),0_2px_8px_rgba(0,0,0,0.96),0_0_20px_rgba(0,0,0,0.92)]">
                   «{currentVerse.text}»
                 </p>
-                <div className="flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide text-[#C8A86B]">
+                <div className="flex items-center justify-center gap-2 text-xs sm:text-sm tracking-wide [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_12px_rgba(0,0,0,0.9)]">
                   <button
                     type="button"
-                    onClick={() => currentVerse.commentary && setCommentaryOpen(true)}
-                    className="min-h-[44px] px-1.5 inline-flex items-center whitespace-nowrap hover:text-[#FFF3D6] underline decoration-[#D6B87C]/40 underline-offset-4 transition-colors cursor-pointer"
+                    onClick={() => {
+                      if (!currentVerse.commentary && !verseStudy) return;
+                      triggerNativeHaptic();
+                      setDeepDiveView(false);
+                      setCommentaryOpen(true);
+                    }}
+                    className="min-h-[40px] px-2.5 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-[#F0D7A7] hover:text-[#FFF5DF] transition-colors cursor-pointer"
                   >
-                    {currentVerse.reference}
+                    <span className="underline decoration-[#D6B87C]/65 underline-offset-4">
+                      {currentVerse.reference}
+                    </span>
+                    {(currentVerse.commentary || verseStudy) && (
+                      <>
+                        <span aria-hidden="true" className="text-[#C8BFA8]">·</span>
+                        <BookOpen className="w-3.5 h-3.5 text-[#E7CFA2] shrink-0" />
+                        <span className="text-[#EAE1CE]">
+                          {isEn ? 'Verse study' : 'Толкование'}
+                        </span>
+                      </>
+                    )}
                   </button>
-                  <span aria-hidden="true">·</span>
-                  <span className="whitespace-nowrap">Синодальная Библия</span>
+                  <span aria-hidden="true" className="text-[#8E877A]">·</span>
+                  <span className="whitespace-nowrap text-[#CFC7B7]">Синодальная</span>
                 </div>
-
-                {currentVerse.commentary && (
-                  <div className="pt-0.5 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerNativeHaptic();
-                        setCommentaryOpen(true);
-                      }}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0B0E17]/80 hover:bg-[#141928]/90 border border-[#D6B87C]/30 hover:border-[#D6B87C]/55 backdrop-blur-md inline-flex items-center justify-center gap-2 text-xs font-medium text-[#E7CFA2] hover:text-[#FFF3D6] transition-colors cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isEn ? 'Chronology & Context' : 'Хронология и смысл стиха'}
-                      </span>
-                    </button>
-                  </div>
-                )}
               </section>
             </div>
           )}
@@ -784,62 +804,198 @@ export default function App() {
         </div>
       )}
 
-      {/* Chronological & Theological Commentary Modal */}
+      {/* Chronological & Unified Two-Level Hermeneutic Study Modal */}
       {commentaryOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={isEn ? 'Verse chronology and commentary' : 'Хронология и богословский комментарий стиха'}
+          aria-label={isEn ? 'Verse chronology and explanation' : 'Хронология и смысл стиха'}
           onClick={() => setCommentaryOpen(false)}
         >
           <div
-            className="w-full sm:max-w-lg bg-[#0A0D16] border border-[#D6B87C]/30 rounded-t-3xl sm:rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-5 shadow-2xl"
+            ref={modalScrollRef}
+            className="w-full sm:max-w-lg bg-[#0A0D16] border border-[#D6B87C]/35 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-h-[88vh] overflow-y-auto shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#D6B87C]/15 border border-[#D6B87C]/30 flex items-center justify-center text-[#E7CFA2] shrink-0">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-luxury text-xl font-semibold text-[#F4EFE6]">
-                    {isEn ? 'Chronology & Meaning' : 'Хронология и смысл'}
+            {/* Unified Header — consistent obsidian & gold chrome across both levels */}
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.06]">
+              <div className="flex items-start gap-3 min-w-0">
+                {deepDiveView ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerNativeHaptic();
+                      setDeepDiveView(false);
+                    }}
+                    aria-label={isEn ? 'Back to overview' : 'Назад к краткому смыслу'}
+                    className="w-10 h-10 rounded-xl bg-[#111624] hover:bg-[#171E30] border border-[#D6B87C]/35 flex items-center justify-center text-[#E7CFA2] shrink-0 transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                ) : (
+                  <div className="w-10 h-10 rounded-xl bg-[#D6B87C]/15 border border-[#D6B87C]/35 flex items-center justify-center text-[#E7CFA2] shrink-0">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                )}
+
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="font-luxury text-xl font-semibold text-[#FFF8EB] leading-snug">
+                    {deepDiveView
+                      ? isEn
+                        ? 'Deep Study'
+                        : 'Погружение в изучение'
+                      : isEn
+                        ? 'Chronology & Meaning'
+                        : 'Хронология и смысл'}
                   </h2>
-                  {currentVerse.era && (
-                    <p className="text-xs text-[#C8A86B] mt-0.5 leading-snug">{currentVerse.era}</p>
+                  {(currentVerse.era || deepDiveView) && (
+                    <p className="text-xs text-[#C8A86B]/95 leading-snug">
+                      {deepDiveView
+                        ? `${currentVerse.reference}${currentVerse.era ? ` · ${currentVerse.era}` : ''}`
+                        : currentVerse.era}
+                    </p>
                   )}
                 </div>
               </div>
+
               <button
                 type="button"
                 onClick={() => setCommentaryOpen(false)}
                 aria-label={isEn ? 'Close' : 'Закрыть'}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#9B9488] hover:text-[#F4EFE6] hover:bg-white/[0.04] cursor-pointer shrink-0"
+                className="min-h-[44px] min-w-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-xl text-[#9B9488] hover:text-[#F4EFE6] hover:bg-white/[0.04] cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <blockquote className="border-l-2 border-[#D6B87C]/60 pl-4 space-y-1.5">
-              <p className="font-luxury text-lg sm:text-xl leading-relaxed text-[#F4EFE6]">
-                «{currentVerse.text}»
-              </p>
-              <footer className="text-xs font-medium text-[#C8A86B]">
-                {currentVerse.reference} · Синодальная Библия
-              </footer>
-            </blockquote>
+            <AnimatePresence mode="wait" initial={false}>
+              {!deepDiveView ? (
+                <motion.div
+                  key="verse-summary-view"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="pt-4 space-y-4"
+                >
+                  <blockquote className="border-l-2 border-[#D6B87C]/80 pl-4 py-1 space-y-1.5">
+                    <p className="font-luxury text-[18px] sm:text-xl leading-relaxed text-[#FFF8EB]">
+                      «{currentVerse.text}»
+                    </p>
+                    <footer className="text-xs font-semibold text-[#D6B87C]">
+                      {currentVerse.reference} · Синодальная Библия
+                    </footer>
+                  </blockquote>
 
-            {currentVerse.commentary && (
-              <div className="space-y-2">
-                <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#9B9488]">
-                  {isEn ? 'What this verse tells us' : 'Что рассказывает нам этот стих'}
-                </h3>
-                <p className="text-sm text-[#DFD8CA] leading-relaxed">
-                  {currentVerse.commentary}
-                </p>
-              </div>
-            )}
+                  {(verseStudy?.summary || currentVerse.commentary) && (
+                    <div className="space-y-2 pt-1">
+                      <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#C8A86B]">
+                        {isEn ? 'What This Verse Reveals' : 'Что рассказывает нам этот стих'}
+                      </h3>
+                      <p className="text-[14.5px] sm:text-[15px] text-[#EFE8DA] leading-[1.68]">
+                        {verseStudy?.summary ?? currentVerse.commentary}
+                      </p>
+                    </div>
+                  )}
+
+                  {verseStudy && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerNativeHaptic();
+                          setDeepDiveView(true);
+                        }}
+                        className="w-full min-h-[54px] rounded-2xl bg-gradient-to-r from-[#D6B87C]/16 via-[#E7CFA2]/10 to-[#D6B87C]/16 hover:from-[#D6B87C]/24 hover:to-[#E7CFA2]/18 border border-[#D6B87C]/45 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-[#D6B87C]/18 border border-[#D6B87C]/40 flex items-center justify-center text-[#FFF3D6] shrink-0">
+                            <Compass className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-luxury text-[16px] font-semibold text-[#FFF8EB] leading-tight">
+                              {isEn ? 'Deep Study' : 'Погружение в изучение'}
+                            </div>
+                            <div className="text-[11px] text-[#CFC5B1] truncate">
+                              {isEn
+                                ? 'Historical epoch · Original text · Evangelical exegesis'
+                                : 'Исторический контекст · Оригинал · Евангельский разбор'}
+                            </div>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#E7CFA2] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                      </button>
+                    </div>
+                  )}
+                </motion.div>
+              ) : (
+                verseStudy && (
+                  <motion.div
+                    key="verse-deep-dive-view"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="pt-4 space-y-3.5"
+                  >
+                    <blockquote className="rounded-xl bg-[#0E121E] border-l-2 border-[#D6B87C]/75 pl-4 pr-3 py-2.5">
+                      <p className="font-luxury text-[15px] leading-relaxed text-[#FFF8EB]/95">
+                        «{currentVerse.text}»
+                      </p>
+                    </blockquote>
+
+                    <section className="rounded-xl bg-[#111624] border border-[#D6B87C]/20 px-4 py-3.5 space-y-1.5">
+                      <h3 className="text-[10.5px] uppercase tracking-[0.14em] font-semibold text-[#C8A86B]">
+                        {isEn ? 'Historical & Cultural Context' : 'Историко-культурный контекст'}
+                      </h3>
+                      <p className="text-[14px] text-[#EFE8DA] leading-[1.68]">
+                        {verseStudy.historicalContext}
+                      </p>
+                    </section>
+
+                    <section className="rounded-xl bg-[#111624] border border-[#D6B87C]/20 px-4 py-3.5 space-y-1.5">
+                      <h3 className="text-[10.5px] uppercase tracking-[0.14em] font-semibold text-[#C8A86B]">
+                        {isEn ? 'Exegesis & Original Text' : 'Экзегетика и смысл оригинала'}
+                      </h3>
+                      <p className="text-[14px] text-[#EFE8DA] leading-[1.68]">
+                        {verseStudy.exegesis}
+                      </p>
+                    </section>
+
+                    <section className="rounded-xl bg-[#111624] border border-[#D6B87C]/20 px-4 py-3.5 space-y-1.5">
+                      <h3 className="text-[10.5px] uppercase tracking-[0.14em] font-semibold text-[#C8A86B]">
+                        {isEn ? 'Biblical Theology & Life' : 'Богословский и практический итог'}
+                      </h3>
+                      <p className="text-[14px] text-[#EFE8DA] leading-[1.68]">
+                        {verseStudy.theologyAndLife}
+                      </p>
+                    </section>
+
+                    <div className="rounded-xl bg-[#0E121E] border border-[#D6B87C]/18 px-4 py-3 space-y-1">
+                      <span className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[#B99A60]">
+                        {isEn ? 'Methodological Basis & Authors' : 'Методическая опора и авторы'}
+                      </span>
+                      <p className="text-xs text-[#D8CFC0] leading-relaxed">
+                        {verseStudy.sourceAuthor}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerNativeHaptic();
+                        setDeepDiveView(false);
+                      }}
+                      className="w-full min-h-[44px] rounded-xl bg-[#111624] hover:bg-[#171E30] border border-white/[0.08] text-xs font-medium text-[#E7CFA2] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Back to verse summary' : 'Вернуться к краткому смыслу'}</span>
+                    </button>
+                  </motion.div>
+                )
+              )}
+            </AnimatePresence>
           </div>
         </div>
       )}

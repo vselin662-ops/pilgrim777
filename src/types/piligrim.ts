@@ -4,12 +4,21 @@ export type AppLanguage = 'ru' | 'en';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 
+export interface VerseStudyPack {
+  summary: string;
+  historicalContext: string;
+  exegesis: string;
+  theologyAndLife: string;
+  sourceAuthor: string;
+}
+
 export interface BibleVerse {
   text: string;
   reference: string;
   image?: string;
   era?: string;
   commentary?: string;
+  deepDive?: VerseStudyPack;
 }
 
 export interface PlanTier {

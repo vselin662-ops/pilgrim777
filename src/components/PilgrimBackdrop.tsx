@@ -78,9 +78,9 @@ export function PilgrimBackdrop({ connState, backdropSrc }: PilgrimBackdropProps
             />
           </motion.div>
 
-          {/* Measured top & bottom gradient scrims for WCAG readability without hiding center illustration */}
-          <div className="absolute inset-x-0 top-0 h-52 bg-gradient-to-b from-[#05070B]/92 via-[#05070B]/55 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#05070B] via-[#05070B]/88 to-transparent" />
+          {/* Light edge vignettes only at very top & bottom so artwork remains open and vibrant */}
+          <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#05070B]/88 via-[#05070B]/40 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#05070B] via-[#05070B]/70 to-transparent" />
 
           {/* Subtle rising golden light motes */}
           {EDGE_EMBERS.map((e) => (
