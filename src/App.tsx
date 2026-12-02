@@ -18,6 +18,7 @@ import {
 import { AmbassadorSupportSheet } from './components/AmbassadorSupportSheet';
 import { DoveFlight } from './components/DoveFlight';
 import { HexagonShaderButton } from './components/HexagonShaderButton';
+import { MessengerHub } from './components/messenger/MessengerHub';
 import { PilgrimBackdrop } from './components/PilgrimBackdrop';
 import { SettingsView } from './components/SettingsView';
 import { SubscriptionView } from './components/SubscriptionView';
@@ -170,6 +171,7 @@ export default function App() {
   const [heroDocked, setHeroDocked] = useState(false);
 
   const [verseIdx, setVerseIdx] = useState<number>(() => pickNextVerseIndex());
+  const [messengerUnread, setMessengerUnread] = useState(3);
   const [commentaryOpen, setCommentaryOpen] = useState(false);
   const [deepDiveView, setDeepDiveView] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -395,6 +397,7 @@ export default function App() {
 
   const navItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = [
     { id: 'tunnel', label: isEn ? 'Tunnel' : 'Туннель', icon: Hexagon },
+    { id: 'messenger', label: isEn ? 'Chat' : 'Чат', icon: MessageCircle },
     { id: 'subscription', label: isEn ? 'Subscription' : 'Подписка', icon: CreditCard },
     { id: 'settings', label: isEn ? 'Settings' : 'Настройки', icon: Sliders },
   ];
@@ -466,9 +469,14 @@ export default function App() {
                       }`}
                     />
                   )}
-                  <span>
+                  <span className="flex-1 text-left">
                     {isDockedTunnel && active ? (isEn ? 'Disconnect' : 'Отключить') : item.label}
                   </span>
+                  {item.id === 'messenger' && messengerUnread > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D4AF37] text-[#0A0B0E] text-[11px] font-bold inline-flex items-center justify-center tabular-nums">
+                      {messengerUnread}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -504,7 +512,11 @@ export default function App() {
 
       {/* Main workspace */}
       <main className="flex-1 min-w-0 relative z-10">
-        <div className="max-w-4xl mx-auto px-5 sm:px-8 py-6 sm:py-8">
+        <div
+          className={`${
+            activeTab === 'messenger' ? 'max-w-6xl px-3 sm:px-6 py-3 sm:py-6' : 'max-w-4xl px-5 sm:px-8 py-6 sm:py-8'
+          } mx-auto`}
+        >
           {activeTab === 'tunnel' && (
             <div className="min-h-[calc(100vh-8.5rem)] lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center gap-4 pb-[6.75rem] lg:pb-20">
               {/* Luxury Editorial Masthead — Pilgrim & Дорогу осилит идущий */}
@@ -639,108 +651,127 @@ export default function App() {
       </main>
 
       {/* Desktop centered bottom pull-up handle */}
-      <div className="hidden lg:flex fixed bottom-3 left-64 right-0 z-30 justify-center pointer-events-none">
-        <div className="pointer-events-auto inline-flex items-center bg-[#0B0F18]/92 backdrop-blur-xl border border-[#D6B87C]/30 rounded-2xl p-1 shadow-xl">
-          <button
-            type="button"
-            onClick={() => handleOpenSheet('ambassador')}
-            className="min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-semibold text-[#E7CFA2] hover:bg-white/[0.05] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            {isEn ? 'Ambassadors' : 'Амбассадорам'}
-          </button>
-          <span className="w-px h-5 bg-white/[0.1]" aria-hidden="true" />
-          <button
-            type="button"
-            onClick={() => handleOpenSheet('support')}
-            className="min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-medium text-[#DFD8CA] hover:bg-white/[0.05] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <MessageCircle className="w-3.5 h-3.5 text-[#E7CFA2]" />
-            {isEn ? 'Support Chat' : 'Чат с поддержкой'}
-          </button>
+      {activeTab !== 'messenger' && (
+        <div className="hidden lg:flex fixed bottom-3 left-64 right-0 z-30 justify-center pointer-events-none">
+          <div className="pointer-events-auto inline-flex items-center bg-[#0B0F18]/92 backdrop-blur-xl border border-[#D6B87C]/30 rounded-2xl p-1 shadow-xl">
+            <button
+              type="button"
+              onClick={() => handleOpenSheet('ambassador')}
+              className="min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-semibold text-[#E7CFA2] hover:bg-white/[0.05] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {isEn ? 'Ambassadors' : 'Амбассадорам'}
+            </button>
+            <span className="w-px h-5 bg-white/[0.1]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => handleOpenSheet('support')}
+              className="min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-medium text-[#DFD8CA] hover:bg-white/[0.05] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[#E7CFA2]" />
+              {isEn ? 'Support Chat' : 'Чат с поддержкой'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Mobile bottom thumb zone: Slim pull-up drawer bar + 3-tab dock */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40">
-        {/* Pull-up trigger strip for Ambassadors & Support Chat */}
-        <div className="bg-[#090C14]/95 backdrop-blur-xl border-t border-[#D6B87C]/25 grid grid-cols-2 items-center px-2">
-          <button
-            type="button"
-            onClick={() => handleOpenSheet('ambassador')}
-            className="min-h-[40px] px-2 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#E7CFA2] whitespace-nowrap cursor-pointer"
-          >
-            <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-            <span>{isEn ? 'Ambassadors' : 'Амбассадоры'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenSheet('support')}
-            className="min-h-[40px] px-2 border-l border-white/[0.07] flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#DFD8CA] whitespace-nowrap cursor-pointer"
-          >
-            <MessageCircle className="w-3.5 h-3.5 text-[#E7CFA2] shrink-0" />
-            <span>{isEn ? 'Support Chat' : 'Чат поддержки'}</span>
-          </button>
-        </div>
+      {/* Mobile bottom thumb zone: Slim pull-up drawer bar + 4-tab dock (hidden when Messenger window is active) */}
+      {activeTab !== 'messenger' && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40">
+          {/* Pull-up trigger strip for Ambassadors & Support Chat */}
+          <div className="bg-[#090C14]/95 backdrop-blur-xl border-t border-[#D6B87C]/25 grid grid-cols-2 items-center px-2">
+            <button
+              type="button"
+              onClick={() => handleOpenSheet('ambassador')}
+              className="min-h-[40px] px-2 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#E7CFA2] whitespace-nowrap cursor-pointer"
+            >
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? 'Ambassadors' : 'Амбассадоры'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenSheet('support')}
+              className="min-h-[40px] px-2 border-l border-white/[0.07] flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#DFD8CA] whitespace-nowrap cursor-pointer"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[#E7CFA2] shrink-0" />
+              <span>{isEn ? 'Support Chat' : 'Чат поддержки'}</span>
+            </button>
+          </div>
 
-        {/* 3-Tab Bottom Navigation Dock — spinning golden hexagon docks into "Туннель" when active */}
-        <nav
-          aria-label={isEn ? 'Bottom navigation' : 'Нижняя навигация'}
-          className="h-14 bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-3 items-center px-2"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            const isDockedTunnel = item.id === 'tunnel' && heroDocked && connState === 'connected';
-            const handleDockClick = () => {
-              if (isDockedTunnel && active) {
-                handleToggleTunnel();
-              } else {
-                triggerNativeHaptic();
-                setActiveTab(item.id);
-              }
-            };
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={handleDockClick}
-                aria-label={
-                  isDockedTunnel && active
-                    ? isEn
-                      ? 'Disconnect protection'
-                      : 'Отключить защиту'
-                    : item.label
+          {/* 4-Tab Bottom Navigation Dock — spinning golden hexagon docks into "Туннель" when active */}
+          <nav
+            aria-label={isEn ? 'Bottom navigation' : 'Нижняя навигация'}
+            className="h-14 bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-4 items-center px-1.5"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              const isDockedTunnel = item.id === 'tunnel' && heroDocked && connState === 'connected';
+              const handleDockClick = () => {
+                if (isDockedTunnel && active) {
+                  handleToggleTunnel();
+                } else {
+                  triggerNativeHaptic();
+                  setActiveTab(item.id);
                 }
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
-                  active ? 'text-[#F4EFE6]' : 'text-[#86817A] hover:text-[#DFD8CA]'
-                }`}
-              >
-                {isDockedTunnel ? (
-                  <SpinningMiniHex />
-                ) : (
-                  <Icon
-                    className={`w-5 h-5 ${
-                      active && item.id === 'tunnel' && connState === 'connected'
-                        ? 'text-[#FFF3D6] drop-shadow-[0_0_8px_rgba(231,207,162,0.8)]'
-                        : active
-                          ? 'text-[#E7CFA2]'
-                          : ''
-                    }`}
-                  />
-                )}
-                <span
-                  className={`text-[10px] font-medium whitespace-nowrap ${
-                    isDockedTunnel ? 'text-[#FFF3D6]' : ''
+              };
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={handleDockClick}
+                  aria-label={
+                    isDockedTunnel && active
+                      ? isEn
+                        ? 'Disconnect protection'
+                        : 'Отключить защиту'
+                      : item.label
+                  }
+                  className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
+                    active ? 'text-[#F4EFE6]' : 'text-[#86817A] hover:text-[#DFD8CA]'
                   }`}
                 >
-                  {isDockedTunnel && active ? (isEn ? 'Disconnect' : 'Отключить') : item.label}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+                  {isDockedTunnel ? (
+                    <SpinningMiniHex />
+                  ) : (
+                    <div className="relative">
+                      <Icon
+                        className={`w-5 h-5 ${
+                          active && item.id === 'tunnel' && connState === 'connected'
+                            ? 'text-[#FFF3D6] drop-shadow-[0_0_8px_rgba(231,207,162,0.8)]'
+                            : active
+                              ? 'text-[#E7CFA2]'
+                              : ''
+                        }`}
+                      />
+                      {item.id === 'messenger' && messengerUnread > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D4AF37] text-[#0A0B0E] text-[9px] font-bold inline-flex items-center justify-center tabular-nums">
+                          {messengerUnread}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <span
+                    className={`text-[10px] font-medium whitespace-nowrap ${
+                      isDockedTunnel ? 'text-[#FFF3D6]' : ''
+                    }`}
+                  >
+                    {isDockedTunnel && active ? (isEn ? 'Disconnect' : 'Отключить') : item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      )}
+
+      {/* Standalone Full-Screen Messenger Window (rendered outside main stacking context) */}
+      {activeTab === 'messenger' && (
+        <MessengerHub
+          onUnreadCountChange={setMessengerUnread}
+          onCloseMessenger={() => setActiveTab('tunnel')}
+        />
+      )}
 
       {/* Bottom Sheet: Ambassadors & Support Chat */}
       <AmbassadorSupportSheet

@@ -1,4 +1,4 @@
-export type AppTab = 'tunnel' | 'subscription' | 'settings';
+export type AppTab = 'tunnel' | 'messenger' | 'subscription' | 'settings';
 
 export type AppLanguage = 'ru' | 'en';
 
