@@ -23,11 +23,7 @@ interface AmbassadorSupportSheetProps {
   lang: AppLanguage;
 }
 
-const PLAN_PRICES = [
-  { id: 'p2', label: '199 ₽', value: 199 },
-  { id: 'p5', label: '240 ₽', value: 240 },
-  { id: 'p10', label: '500 ₽', value: 500 },
-];
+const UNIFIED_TARIFF_RUB = 400;
 
 const INITIAL_MESSAGES: SupportMessage[] = [
   {
@@ -57,7 +53,7 @@ export function AmbassadorSupportSheet({
   // 10% base (unlocked at 5+ active friends), 15% for major partners (50+ active friends)
   // Plus +7 free subscription days per paying friend for ordinary users.
   const [friendsCount, setFriendsCount] = useState(25);
-  const [avgTariff, setAvgTariff] = useState(240);
+  const avgTariff = UNIFIED_TARIFF_RUB;
   const [balanceRub, setBalanceRub] = useState(1680);
   const [activeFriends, setActiveFriends] = useState(7);
   const [bonusDays, setBonusDays] = useState(21);
@@ -292,22 +288,9 @@ export function AmbassadorSupportSheet({
                   <span className="text-xs font-semibold text-[#F4EFE6]">
                     {isEn ? 'Monthly partner estimate' : 'Калькулятор партнёра'}
                   </span>
-                  <div className="inline-flex items-center gap-1 p-0.5 bg-[#06080E] border border-white/[0.08] rounded-lg">
-                    {PLAN_PRICES.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setAvgTariff(p.value)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-mono tabular-nums cursor-pointer transition-colors ${
-                          avgTariff === p.value
-                            ? 'bg-[#1D2436] text-[#E7CFA2]'
-                            : 'text-[#8E96A8] hover:text-[#F4EFE6]'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#1D2436] text-xs font-mono tabular-nums text-[#E7CFA2]">
+                    {UNIFIED_TARIFF_RUB} ₽ / {isEn ? 'mo' : 'мес'}
+                  </span>
                 </div>
 
                 <div className="space-y-2">

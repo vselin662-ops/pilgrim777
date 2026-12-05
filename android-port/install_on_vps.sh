@@ -11,7 +11,7 @@ if [ ! -d "$APP_DIR/app/src/main" ]; then
   exit 1
 fi
 
-echo "[1/5] Preparing clean web bundle in $UI_DIR..."
+echo "[1/6] Preparing clean web bundle in $UI_DIR..."
 cd "$UI_DIR"
 if [ "$FORCE_REBUILD" = "--rebuild" ] || [ ! -f "$UI_DIR/dist/index.html" ]; then
   if [ ! -d node_modules ]; then
@@ -27,7 +27,7 @@ if [ ! -f "$UI_DIR/dist/index.html" ]; then
   exit 1
 fi
 
-echo "[2/5] Deploying web assets into $APP_DIR/app/src/main/assets/www (excluding chat attachments/archives)..."
+echo "[2/6] Deploying web assets into $APP_DIR/app/src/main/assets/www..."
 WWW_DIR="$APP_DIR/app/src/main/assets/www"
 mkdir -p "$WWW_DIR"
 rm -rf "$WWW_DIR"/*
@@ -35,16 +35,56 @@ cp -r "$UI_DIR/dist/"* "$WWW_DIR/"
 rm -rf "$WWW_DIR/assets/aistudio" "$WWW_DIR/piligrim-ui-export.zip"
 du -sh "$WWW_DIR"
 
-echo "[3/5] Backing up & updating MainActivity.kt and Sln1VpnService.kt..."
+echo "[3/6] Ensuring CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS & cleartext relay access in AndroidManifest.xml..."
+MANIFEST="$APP_DIR/app/src/main/AndroidManifest.xml"
+if [ -f "$MANIFEST" ]; then
+  cp "$MANIFEST" "$MANIFEST.bak.$TS"
+  python3 - "$MANIFEST" <<'PYEOF'
+import sys
+path = sys.argv[1]
+txt = open(path, encoding="utf-8").read()
+
+perms = [
+    '<uses-permission android:name="android.permission.CAMERA"/>',
+    '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+    '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>',
+    '<uses-feature android:name="android.hardware.camera" android:required="false"/>',
+]
+for line in perms:
+    key = line.split('"')[1]
+    if key not in txt:
+        txt = txt.replace('<application', f'    {line}\n    <application', 1)
+
+if 'usesCleartextTraffic' not in txt:
+    txt = txt.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
+
+open(path, "w", encoding="utf-8").write(txt)
+PYEOF
+fi
+
+echo "[4/6] Backing up & updating MainActivity.kt and Sln1VpnService.kt..."
 KT_DIR="$APP_DIR/app/src/main/java/com/piligrim/vpn"
 cp "$KT_DIR/MainActivity.kt" "$KT_DIR/MainActivity.kt.bak.$TS"
 cp "$KT_DIR/Sln1VpnService.kt" "$KT_DIR/Sln1VpnService.kt.bak.$TS"
 cp "$UI_DIR/android-port/MainActivity.kt" "$KT_DIR/MainActivity.kt"
 cp "$UI_DIR/android-port/Sln1VpnService.kt" "$KT_DIR/Sln1VpnService.kt"
 
-echo "[4/5] Building offline Android APK via Gradle (SLN-1/SLN-2 C++ cores untouched)..."
+if [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then
+  echo "[5/6] Updating /opt/sln3_messenger/server.py (with backup & syntax check)..."
+  PY_BIN="/opt/aider-venv/bin/python"
+  [ -x "$PY_BIN" ] || PY_BIN="python3"
+  if "$PY_BIN" -m py_compile "$UI_DIR/android-port/server_messenger.py"; then
+    [ -f /opt/sln3_messenger/server.py ] && cp /opt/sln3_messenger/server.py "/opt/sln3_messenger/server.py.bak.$TS"
+    cp "$UI_DIR/android-port/server_messenger.py" /opt/sln3_messenger/server.py
+    systemctl restart sln3-messenger || true
+  fi
+else
+  echo "[5/6] /opt/sln3_messenger not found locally — skipping server update."
+fi
+
+echo "[6/6] Building offline Android APK via Gradle (SLN-1/SLN-2 C++ cores untouched)..."
 cd "$APP_DIR"
 ./gradlew assembleDebug --offline --no-daemon < /dev/null
 
-echo "[5/5] Done! APK output:"
+echo "Done! APK output:"
 ls -lh "$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"

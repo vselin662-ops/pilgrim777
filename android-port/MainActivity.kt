@@ -1,38 +1,59 @@
 package com.piligrim.vpn
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.UUID
 
 class MainActivity : Activity() {
     companion object {
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val START_URL = "https://$ASSET_HOST/index.html"
+        private const val RELAY_BASE_URL = "http://37.18.102.64:8095"
+        private const val REQ_VPN_PREP = 1
+        private const val REQ_MEDIA_PERMS = 102
+
         const val PREFS_NAME = "piligrim_prefs"
         const val KEY_ROUTE_MODE = "route_mode"
         const val KEY_BYPASS_PACKAGES = "bypass_packages"
         const val KEY_KILL_SWITCH = "kill_switch"
+        const val KEY_MESSENGER_ID = "messenger_crypto_id"
     }
 
     private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
     private var lastStatus = ""
     private var pageReady = false
+    private var pendingPermissionRequest: PermissionRequest? = null
+
+    @Volatile
+    private var messengerPolling = false
+    private var messengerPollThread: Thread? = null
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -75,20 +96,118 @@ class MainActivity : Activity() {
             path.endsWith(".png") -> "image/png" to null
             path.endsWith(".jpg") || path.endsWith(".jpeg") -> "image/jpeg" to null
             path.endsWith(".woff2") -> "font/woff2" to null
+            path.endsWith(".wasm") -> "application/wasm" to null
+            path.endsWith(".mp3") -> "audio/mpeg" to null
+            path.endsWith(".ogg") -> "audio/ogg" to null
+            path.endsWith(".wav") -> "audio/wav" to null
             else -> "application/octet-stream" to null
+        }
+    }
+
+    private fun resolveOrCreateMessengerId(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_MESSENGER_ID, null)?.trim()
+        if (!saved.isNullOrEmpty() && saved != "PLN-ERR0") {
+            return saved
+        }
+        val legacyPrefs = getSharedPreferences("PiligrimPrefs", Context.MODE_PRIVATE)
+        val legacy = legacyPrefs.getString("device_id", null)?.trim()
+        if (!legacy.isNullOrEmpty() && legacy != "PLN-ERR0" && legacy.startsWith("PLN-")) {
+            prefs.edit().putString(KEY_MESSENGER_ID, legacy).apply()
+            return legacy
+        }
+        val generated = try {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(UUID.randomUUID().toString().toByteArray(Charsets.UTF_8))
+            val hex = StringBuilder("PLN-")
+            for (i in 0 until 4) {
+                hex.append(String.format("%02X", digest[i]))
+            }
+            hex.toString()
+        } catch (_: Throwable) {
+            "PLN-" + UUID.randomUUID().toString().replace("-", "").take(8).uppercase()
+        }
+        prefs.edit().putString(KEY_MESSENGER_ID, generated).apply()
+        return generated
+    }
+
+    private fun hasAndroidMediaPermissions(resources: Array<String>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val needAudio = resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+        val needVideo = resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+        val audioOk = !needAudio ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val videoOk = !needVideo ||
+            checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        return audioOk && videoOk
+    }
+
+    private fun requestAndroidMediaPermissions(resources: Array<String>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val missing = mutableListOf<String>()
+        if (resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing.add(Manifest.permission.CAMERA)
+        }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQ_MEDIA_PERMS)
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val myCryptoId = resolveOrCreateMessengerId()
+
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#05070B"))
+            setBackgroundColor(Color.parseColor("#080A0F"))
             overScrollMode = View.OVER_SCROLL_NEVER
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            }
             addJavascriptInterface(Bridge(), "PiligrimNative")
+            addJavascriptInterface(MessengerBridge(myCryptoId), "PiligrimMessenger")
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    if (request == null) return
+                    runOnUiThread {
+                        val originHost = request.origin?.host
+                        if (originHost != null && originHost != ASSET_HOST) {
+                            request.deny()
+                            return@runOnUiThread
+                        }
+                        val resources = request.resources ?: emptyArray()
+                        if (hasAndroidMediaPermissions(resources)) {
+                            try {
+                                request.grant(resources)
+                            } catch (_: Throwable) {
+                                request.deny()
+                            }
+                        } else {
+                            pendingPermissionRequest?.deny()
+                            pendingPermissionRequest = request
+                            requestAndroidMediaPermissions(resources)
+                        }
+                    }
+                }
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                    if (pendingPermissionRequest == request) {
+                        pendingPermissionRequest = null
+                    }
+                }
+            }
+
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView?,
@@ -129,6 +248,30 @@ class MainActivity : Activity() {
         handler.post(pollRunnable)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MEDIA_PERMS) {
+            val req = pendingPermissionRequest
+            pendingPermissionRequest = null
+            if (req != null) {
+                val res = req.resources ?: emptyArray()
+                if (hasAndroidMediaPermissions(res)) {
+                    try {
+                        req.grant(res)
+                    } catch (_: Throwable) {
+                        req.deny()
+                    }
+                } else {
+                    req.deny()
+                }
+            }
+        }
+    }
+
     override fun onBackPressed() {
         if (::webView.isInitialized && webView.canGoBack()) {
             webView.goBack()
@@ -142,10 +285,20 @@ class MainActivity : Activity() {
         webView.evaluateJavascript("window.syncVpnStatus && window.syncVpnStatus($quoted);", null)
     }
 
+    private fun pushMessengerMessage(fromId: String, text: String) {
+        val qFrom = JSONObject.quote(fromId)
+        val qText = JSONObject.quote(text)
+        runOnUiThread {
+            if (::webView.isInitialized && pageReady) {
+                webView.evaluateJavascript("window.onMessage && window.onMessage($qFrom, $qText);", null)
+            }
+        }
+    }
+
     private fun startVpn() {
         val prep = VpnService.prepare(this)
         if (prep != null) {
-            startActivityForResult(prep, 1)
+            startActivityForResult(prep, REQ_VPN_PREP)
         } else {
             startForegroundService(Intent(this, Sln1VpnService::class.java))
         }
@@ -157,12 +310,16 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(q: Int, c: Int, d: Intent?) {
         super.onActivityResult(q, c, d)
-        if (q == 1 && c == RESULT_OK) {
+        if (q == REQ_VPN_PREP && c == RESULT_OK) {
             startForegroundService(Intent(this, Sln1VpnService::class.java))
         }
     }
 
     override fun onDestroy() {
+        messengerPolling = false
+        messengerPollThread?.interrupt()
+        pendingPermissionRequest?.deny()
+        pendingPermissionRequest = null
         handler.removeCallbacks(pollRunnable)
         super.onDestroy()
     }
@@ -211,6 +368,97 @@ class MainActivity : Activity() {
                 .edit()
                 .putBoolean(KEY_KILL_SWITCH, enabled)
                 .apply()
+        }
+    }
+
+    inner class MessengerBridge(private val myCryptoId: String) {
+        @JavascriptInterface
+        fun getMyId(): String = myCryptoId
+
+        @JavascriptInterface
+        fun send(toId: String, text: String) {
+            sendMessage(toId, text)
+        }
+
+        @JavascriptInterface
+        fun sendMessage(toId: String, text: String) {
+            Thread {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL("$RELAY_BASE_URL/send").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    }
+                    val body = JSONObject().apply {
+                        put("from", myCryptoId)
+                        put("to", toId)
+                        put("kind", "msg")
+                        put("blob", text)
+                    }.toString()
+                    conn.outputStream.use { os ->
+                        os.write(body.toByteArray(Charsets.UTF_8))
+                        os.flush()
+                    }
+                    conn.responseCode
+                } catch (_: Throwable) {
+                    // Network errors handled gracefully
+                } finally {
+                    conn?.disconnect()
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun startPolling() {
+            if (messengerPolling) return
+            messengerPolling = true
+            messengerPollThread = Thread {
+                val encodedUid = URLEncoder.encode(myCryptoId, "UTF-8")
+                while (messengerPolling) {
+                    var conn: HttpURLConnection? = null
+                    try {
+                        conn = (URL("$RELAY_BASE_URL/poll?uid=$encodedUid").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                        }
+                        if (conn.responseCode == 200) {
+                            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            val root = JSONObject(raw)
+                            val items = root.optJSONArray("items")
+                            if (items != null) {
+                                for (i in 0 until items.length()) {
+                                    val obj = items.optJSONObject(i) ?: continue
+                                    val fromId = obj.optString("from", "")
+                                    val blob = obj.optString("blob", "")
+                                    if (fromId.isNotEmpty() && blob.isNotEmpty()) {
+                                        pushMessengerMessage(fromId, blob)
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        // Retry on next tick
+                    } finally {
+                        conn?.disconnect()
+                    }
+                    try {
+                        Thread.sleep(2800)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+            }.apply { start() }
+        }
+
+        @JavascriptInterface
+        fun stopPolling() {
+            messengerPolling = false
+            messengerPollThread?.interrupt()
+            messengerPollThread = null
         }
     }
 }

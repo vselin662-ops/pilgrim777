@@ -1,0 +1,33 @@
+# Copy or move this file to .github/workflows/ci.yml inside GitHub Web UI or via local git CLI
+name: PILGRIM & НА ГРАНИ CI (Web + C++20)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  web-frontend:
+    name: TypeScript & Vite Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  cpp20-core:
+    name: C++20 Core, Relay & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake (C++20)
+        run: cmake -S cpp20-core -B cpp20-core/build -DCMAKE_BUILD_TYPE=Release
+      - name: Build C++20 targets
+        run: cmake --build cpp20-core/build --parallel
+      - name: Run C++20 unit tests
+        run: ctest --test-dir cpp20-core/build --output-on-failure

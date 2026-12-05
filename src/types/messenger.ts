@@ -37,6 +37,8 @@ export type TrustStatus = 'ACTIVE' | 'PENDING_TRUST' | 'BLOCKED';
 
 export interface BelieverProfile {
   userId: string;
+  handle?: string;
+  phoneHash?: string;
   firstName: string;
   lastName: string;
   avatarDataUrl?: string;
@@ -47,11 +49,13 @@ export interface BelieverProfile {
   invitedById?: string;
   quietModeEnabled: boolean;
   trustedCircleIds: string[];
-  walletBalanceSlnc: number;
+  rewardBalanceRub: number;
 }
 
 export interface MessengerMember {
   userId: string;
+  handle?: string;
+  phoneHash?: string;
   firstName: string;
   lastName: string;
   avatarUrl?: string;
@@ -64,6 +68,13 @@ export interface MessengerMember {
   isChatGuestInRooms?: string[];
   isBlocked?: boolean;
   templeCampaign?: TempleCampaign;
+}
+
+export interface DiscoveredContact {
+  localName: string;
+  phoneMask: string;
+  phoneHash: string;
+  matchedMember?: MessengerMember;
 }
 
 export interface QuorumVoteRequest {
@@ -132,10 +143,11 @@ export type MessageKind =
 export interface MediaAttachmentMeta {
   fileId: string;
   fileName: string;
-  mediaType: 'photo' | 'video';
+  mediaType: 'photo' | 'video' | 'audio' | 'file';
   sizeLabel: string;
   durationSec?: number;
   thumbnailDataUrl?: string;
+  objectUrl?: string;
   e2eeKeyHint: string;
 }
 
@@ -152,6 +164,7 @@ export interface ChatMessage {
   stickerId?: StickerId;
   media?: MediaAttachmentMeta;
   voiceDurationSec?: number;
+  voiceAudioDataUrl?: string;
   quorumRequestId?: string;
   scriptureRef?: ScriptureSyncPayload;
   deliveredAck?: boolean;
@@ -184,21 +197,32 @@ export interface CuratorConference {
   userGoing: boolean;
 }
 
-export interface CuratorWorshipTrack {
+export type ReleaseModerationStatus = 'pending_moderation' | 'approved' | 'rejected';
+
+export interface WorshipRelease {
   id: string;
   title: string;
-  churchArtist: string;
+  authorId: string;
+  authorName: string;
+  authorAvatarUrl?: string;
+  churchName: string;
+  keyLabel?: string;
+  description?: string;
+  fileName: string;
+  audioDataUrl: string;
   durationLabel: string;
   durationSec: number;
-  bpm: number;
-  rootFreq: number;
-  keyLabel: string;
+  status: ReleaseModerationStatus;
+  rewardRub: number;
+  donationsRubTotal: number;
+  createdAt: string;
+  approvedAt?: string;
 }
 
 export interface StreamGift {
   id: 'lamp' | 'myrrh' | 'cornerstone' | 'bread';
   title: string;
-  costSlnc: number;
+  amountRub: number;
 }
 
 export interface CuratorStream {
@@ -214,6 +238,8 @@ export interface CuratorStream {
 
 export interface TempleCampaign {
   id: string;
+  ownerId: string;
+  ownerName: string;
   title: string;
   city: string;
   churchName: string;
@@ -231,4 +257,127 @@ export interface BridgeIncomingEnvelope {
   scriptureRef?: ScriptureSyncPayload;
   senderName?: string;
   targetRoomId?: string;
+  voiceDurationSec?: number;
+  voiceAudioDataUrl?: string;
+  media?: MediaAttachmentMeta;
+  signal?: RtcSignalPayload;
+  streamSignal?: StreamSignalPayload;
 }
+
+export type RtcSignalType =
+  | 'invite'
+  | 'accept'
+  | 'reject'
+  | 'join'
+  | 'offer'
+  | 'answer'
+  | 'ice'
+  | 'state'
+  | 'reaction'
+  | 'meeting_chat'
+  | 'leave';
+
+export interface RtcSignalPayload {
+  type: RtcSignalType;
+  meetingId: string;
+  fromId: string;
+  fromName: string;
+  toId?: string;
+  isVideo?: boolean;
+  camOn?: boolean;
+  micOn?: boolean;
+  handRaised?: boolean;
+  screenSharing?: boolean;
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  reaction?: string;
+  chatText?: string;
+  ts?: number;
+}
+
+export interface CallParticipantTile {
+  peerId: string;
+  name: string;
+  isLocal: boolean;
+  stream: MediaStream | null;
+  micOn: boolean;
+  camOn: boolean;
+  handRaised: boolean;
+  screenSharing: boolean;
+  isSpeaking: boolean;
+  reaction?: string;
+}
+
+export interface MeetingChatEntry {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  time: string;
+}
+
+export type StreamSourceMode = 'webrtc' | 'hls' | 'whep';
+
+export type StreamQualityPreset = 'auto' | '720p' | '480p' | 'audio';
+
+export interface LiveStreamSession {
+  id: string;
+  hostId: string;
+  hostName: string;
+  hostAvatarUrl?: string;
+  churchName: string;
+  title: string;
+  topic: string;
+  mode: StreamSourceMode;
+  streamUrl?: string;
+  startedAt: number;
+  updatedAt: number;
+  viewersCount: number;
+  status: 'live' | 'ended';
+}
+
+export interface StreamChatMessage {
+  id: string;
+  streamId: string;
+  senderId: string;
+  senderName: string;
+  kind: 'text' | 'gift' | 'system';
+  text: string;
+  giftTitle?: string;
+  giftAmountRub?: number;
+  time: string;
+}
+
+export interface StreamQualityOption {
+  index: number;
+  label: string;
+  bitrateKbps?: number;
+}
+
+export type StreamSignalType =
+  | 'stream_announce'
+  | 'stream_end'
+  | 'stream_viewer_join'
+  | 'stream_viewer_leave'
+  | 'stream_offer'
+  | 'stream_answer'
+  | 'stream_ice'
+  | 'stream_chat'
+  | 'stream_reaction'
+  | 'stream_gift';
+
+export interface StreamSignalPayload {
+  type: StreamSignalType;
+  streamId: string;
+  fromId: string;
+  fromName: string;
+  toId?: string;
+  streamMeta?: LiveStreamSession;
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  chatMsg?: StreamChatMessage;
+  reaction?: string;
+  ts?: number;
+}
+
+

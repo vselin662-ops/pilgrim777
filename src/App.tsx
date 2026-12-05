@@ -18,7 +18,7 @@ import {
 import { AmbassadorSupportSheet } from './components/AmbassadorSupportSheet';
 import { DoveFlight } from './components/DoveFlight';
 import { HexagonShaderButton } from './components/HexagonShaderButton';
-import { MessengerHub } from './components/messenger/MessengerHub';
+import { MessengerHub, type GuestCallEntry } from './components/messenger/MessengerHub';
 import { PilgrimBackdrop } from './components/PilgrimBackdrop';
 import { SettingsView } from './components/SettingsView';
 import { SubscriptionView } from './components/SubscriptionView';
@@ -47,54 +47,22 @@ import type {
 const PLANS_BY_LANG: Record<AppLanguage, PlanTier[]> = {
   ru: [
     {
-      id: 'plan-2',
-      devicesLimit: 2,
-      label: '2 пользователя',
-      priceRub: 199,
-      perMonthNote: 'для себя',
+      id: 'plan-400',
+      devicesLimit: 3,
+      label: 'Единый тариф',
+      priceRub: 400,
+      perMonthNote: '1 владелец · до 3 своих устройств',
       speedPolicy: 'Без лимита скорости',
-    },
-    {
-      id: 'plan-5',
-      devicesLimit: 5,
-      label: '5 пользователей',
-      priceRub: 240,
-      perMonthNote: 'телефон и дом',
-      speedPolicy: 'Без лимита скорости',
-    },
-    {
-      id: 'plan-10',
-      devicesLimit: 10,
-      label: '10 пользователей',
-      priceRub: 500,
-      perMonthNote: 'семья или команда',
-      speedPolicy: 'Приоритет канала',
     },
   ],
   en: [
     {
-      id: 'plan-2',
-      devicesLimit: 2,
-      label: '2 devices',
-      priceRub: 199,
-      perMonthNote: 'personal',
+      id: 'plan-400',
+      devicesLimit: 3,
+      label: 'Unified Plan',
+      priceRub: 400,
+      perMonthNote: '1 owner · up to 3 personal devices',
       speedPolicy: 'Unlimited speed',
-    },
-    {
-      id: 'plan-5',
-      devicesLimit: 5,
-      label: '5 devices',
-      priceRub: 240,
-      perMonthNote: 'phone & home',
-      speedPolicy: 'Unlimited speed',
-    },
-    {
-      id: 'plan-10',
-      devicesLimit: 10,
-      label: '10 devices',
-      priceRub: 500,
-      perMonthNote: 'family or team',
-      speedPolicy: 'Priority channel',
     },
   ],
 };
@@ -162,23 +130,40 @@ function SpinningMiniHex() {
   );
 }
 
+function readInitialGuestCall(): GuestCallEntry | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const callCode = params.get('call')?.trim();
+    if (!callCode) return null;
+    const hostName = params.get('host')?.trim() || undefined;
+    return {
+      meetingId: callCode.toUpperCase(),
+      hostName,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
+  const [guestCall, setGuestCall] = useState<GuestCallEntry | null>(() => readInitialGuestCall());
   const [lang, setLang] = useState<AppLanguage>('ru');
-  const [activeTab, setActiveTab] = useState<AppTab>('tunnel');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => (guestCall ? 'messenger' : 'tunnel'));
   const [connState, setConnState] = useState<ConnectionState>('disconnected');
   const [connError, setConnError] = useState<string | null>(null);
   const [doveBurstId, setDoveBurstId] = useState(0);
   const [heroDocked, setHeroDocked] = useState(false);
 
   const [verseIdx, setVerseIdx] = useState<number>(() => pickNextVerseIndex());
-  const [messengerUnread, setMessengerUnread] = useState(3);
+  const [messengerUnread, setMessengerUnread] = useState(0);
   const [commentaryOpen, setCommentaryOpen] = useState(false);
   const [deepDiveView, setDeepDiveView] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>('ambassador');
   const [disclosureOpen, setDisclosureOpen] = useState(false);
 
-  const [selectedPlanId, setSelectedPlanId] = useState('plan-5');
+  const [selectedPlanId, setSelectedPlanId] = useState('plan-400');
   const [devices, setDevices] = useState<LinkedDevice[]>(INITIAL_DEVICES);
   const [apps, setApps] = useState<SplitAppItem[]>(INITIAL_APPS);
   const [protocolMode, setProtocolMode] = useState<'Авто' | 'Резерв'>('Авто');
@@ -770,6 +755,16 @@ export default function App() {
         <MessengerHub
           onUnreadCountChange={setMessengerUnread}
           onCloseMessenger={() => setActiveTab('tunnel')}
+          initialGuestCall={guestCall}
+          onConsumeGuestCall={() => {
+            setGuestCall(null);
+            if (typeof window !== 'undefined' && window.location.search.includes('call=')) {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('call');
+              url.searchParams.delete('host');
+              window.history.replaceState({}, '', url.toString());
+            }
+          }}
         />
       )}
 

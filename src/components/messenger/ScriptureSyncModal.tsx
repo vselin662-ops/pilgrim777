@@ -79,28 +79,26 @@ export function ScriptureSyncModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Совместное чтение Писания"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg bg-[#0A0B0E] border border-[#D4AF37]/35 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-lg bg-[#0D1017] border border-white/[0.1] rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center text-[#E5C158] shrink-0">
-              <BookOpen className="w-5 h-5" />
-            </div>
+            <BookOpen className="w-5 h-5 text-[#C9A84C] shrink-0" />
             <div className="min-w-0">
-              <h2 className="font-luxury text-xl font-semibold text-[#F5F2EB] truncate">
+              <h2 className="text-lg font-semibold text-[#F5F2EB] truncate">
                 Совместное чтение Писания
               </h2>
-              <p className="text-xs text-[#C8A86B] truncate inline-flex items-center gap-1.5">
-                <Radio className="w-3 h-3 shrink-0" />
-                <span>Синхронизация с: {peerTitle}</span>
+              <p className="text-xs text-[#8C8881] truncate inline-flex items-center gap-1.5">
+                <Radio className="w-3 h-3 text-[#C9A84C] shrink-0" />
+                <span>Синхронизация: {peerTitle}</span>
               </p>
             </div>
           </div>
@@ -109,22 +107,21 @@ export function ScriptureSyncModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть панель чтения Писания"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#9B9488] hover:text-[#F5F2EB] cursor-pointer"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#8C8881] hover:text-[#F5F2EB] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Book and Chapter selectors */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <select
             aria-label="Выбор книги Библии"
             value={book.id}
             onChange={(e) => handleBookSelect(e.target.value)}
-            className="min-h-[44px] px-3 rounded-xl bg-[#12141C] border border-[#D4AF37]/25 text-xs font-medium text-[#F5F2EB] outline-none"
+            className="min-h-[42px] px-3 rounded-xl bg-[#131723] border border-white/[0.08] text-xs font-medium text-[#F5F2EB] outline-none"
           >
             {SYNODAL_STUDY_BOOKS.map((b) => (
-              <option key={b.id} value={b.id} className="bg-[#0A0B0E]">
+              <option key={b.id} value={b.id} className="bg-[#0D1017]">
                 {b.title}
               </option>
             ))}
@@ -136,10 +133,10 @@ export function ScriptureSyncModal({
                 key={num}
                 type="button"
                 onClick={() => handleChapterSelect(num)}
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[42px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer transition-colors border ${
                   activeChapter === num
-                    ? 'bg-[#D4AF37] text-[#0A0B0E]'
-                    : 'bg-[#12141C] border border-[#D4AF37]/20 text-[#CFC7B7] hover:border-[#D4AF37]/45'
+                    ? 'bg-[#D4AF37]/16 border-[#D4AF37]/60 text-[#E5C158]'
+                    : 'bg-[#131723] border-white/[0.08] text-[#CFC7B7]'
                 }`}
               >
                 Глава {num}
@@ -148,14 +145,13 @@ export function ScriptureSyncModal({
           </div>
         </div>
 
-        {/* Passage display */}
         {activeVerse && (
-          <div className="bg-[#12141C] border border-[#D4AF37]/30 rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between text-xs text-[#D4AF37] font-semibold">
+          <div className="border-l-2 border-[#D4AF37] pl-4 py-1 space-y-2.5">
+            <div className="flex items-center justify-between text-xs text-[#C9A84C] font-semibold">
               <span>
                 {book.title} {activeChapter}:{activeVerse.verse}
               </span>
-              <span className="text-[#9B9488] font-normal">Синодальный перевод</span>
+              <span className="text-[#8C8881] font-normal">Синодальный перевод</span>
             </div>
 
             <blockquote className="font-luxury text-xl leading-relaxed text-[#F5F2EB]">
@@ -163,32 +159,31 @@ export function ScriptureSyncModal({
             </blockquote>
 
             {syncedPassage && (
-              <div className="pt-2 border-t border-white/[0.06] text-[11px] text-[#A8A095]">
-                Активно у обоих собеседников: <span className="text-[#E5C158]">{syncedPassage.bookTitle} {syncedPassage.chapter}:{syncedPassage.verse}</span>
+              <div className="text-[11px] text-[#8C8881]">
+                Открыто у обоих: <span className="text-[#C9A84C]">{syncedPassage.bookTitle} {syncedPassage.chapter}:{syncedPassage.verse}</span>
               </div>
             )}
           </div>
         )}
 
-        {/* Turn verses synchronously */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 pt-2">
           <button
             type="button"
             disabled={safeIdx <= 0}
             onClick={() => handleStepVerse(-1)}
-            className="flex-1 min-h-[44px] rounded-xl bg-[#12141C] hover:bg-[#191C28] border border-[#D4AF37]/25 disabled:opacity-40 text-xs font-medium text-[#F5F2EB] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 min-h-[44px] rounded-xl border border-white/[0.1] disabled:opacity-40 text-xs font-medium text-[#F5F2EB] inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>Предыдущий стих</span>
+            <span>Предыдущий</span>
           </button>
 
           <button
             type="button"
             disabled={safeIdx >= verses.length - 1}
             onClick={() => handleStepVerse(1)}
-            className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] disabled:opacity-40 text-xs font-semibold text-[#0A0B0E] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] disabled:opacity-40 text-xs font-semibold text-[#080A0F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span>Следующий стих</span>
+            <span>Следующий</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

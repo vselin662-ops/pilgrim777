@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Clock,
   Copy,
+  CreditCard,
+  FileArchive,
   Fingerprint,
+  Globe,
   Laptop,
+  Music,
+  Phone,
   Plus,
   QrCode,
+  Radio,
   Smartphone,
+  Speaker,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
 import type { AppLanguage, LinkedDevice, PlanTier } from '../types/piligrim';
@@ -36,7 +45,8 @@ export function SubscriptionView({
   onOpenAmbassador,
 }: SubscriptionViewProps) {
   const isEn = lang === 'en';
-  const [billingPeriod, setBillingPeriod] = useState<'month' | 'year'>('month');
+  const [planActivated, setPlanActivated] = useState(false);
+  const [activationNote, setActivationNote] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteSeconds, setInviteSeconds] = useState(120);
   const [inviteToken, setInviteToken] = useState('PLN-84K9-M2V');
@@ -47,7 +57,7 @@ export function SubscriptionView({
   } | null>(null);
   const [limitConflict, setLimitConflict] = useState(false);
 
-  const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[1];
+  const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0];
 
   useEffect(() => {
     if (!inviteOpen) return;
@@ -93,6 +103,39 @@ export function SubscriptionView({
     }
     return { size, cells };
   }, [inviteToken]);
+
+  const includedFeatures = isEn
+    ? [
+        { icon: Globe, label: 'VPN access anywhere without limits' },
+        { icon: Phone, label: 'Voice calls & messaging' },
+        { icon: Video, label: 'Video calls & group conferences' },
+        { icon: Radio, label: 'Live streaming' },
+        { icon: FileArchive, label: 'Large files, video & music' },
+      ]
+    : [
+        { icon: Globe, label: 'VPN-доступ — вход куда угодно без ограничений' },
+        { icon: Phone, label: 'Связь, звонки и переписка' },
+        { icon: Video, label: 'Видеосвязь и видеовстречи' },
+        { icon: Radio, label: 'Стриминг и прямые эфиры' },
+        { icon: Music, label: 'Передача больших файлов, видео и музыки' },
+      ];
+
+  const pausedFeatures = isEn
+    ? [
+        { icon: CreditCard, label: 'Virtual card «NA GRANI»' },
+        { icon: Speaker, label: 'AI speaker' },
+      ]
+    : [
+        { icon: CreditCard, label: 'Виртуальная карта «НА ГРАНИ»' },
+        { icon: Speaker, label: 'AI-колонка' },
+      ];
+
+  const handleActivatePlan = () => {
+    onSelectPlan(activePlan.id);
+    setPlanActivated(true);
+    setActivationNote(true);
+    window.setTimeout(() => setActivationNote(false), 3200);
+  };
 
   const handleOpenInvite = () => {
     setInviteToken(
@@ -140,12 +183,12 @@ export function SubscriptionView({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/[0.08] pb-4">
         <div>
           <h1 className="font-luxury text-2xl font-semibold tracking-tight text-[#F4EFE6]">
-            {isEn ? 'Subscription & Devices' : 'Подписка и устройства'}
+            {isEn ? 'Monthly Plan & Devices' : 'Ежемесячный тариф и устройства'}
           </h1>
           <p className="text-xs sm:text-sm text-[#A8A095] mt-1">
             {isEn
-              ? 'Hardware-bound access for up to 10 devices with zero clipboard leaks.'
-              : 'Ключи привязываются к устройству — конфиг защищён и не попадает в буфер обмена.'}
+              ? 'One subscription for voice, video, streaming, large media, and VPN access.'
+              : 'Одна подписка на связь, звонки, видеосвязь, стриминг, медиафайлы и VPN-доступ.'}
           </p>
         </div>
 
@@ -159,83 +202,112 @@ export function SubscriptionView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9B9488]">
-            <span>
-              {isEn
-                ? 'Choose number of devices per subscription'
-                : 'Выберите количество пользователей по подписке'}
-            </span>
-            <div className="inline-flex items-center p-0.5 bg-[#0C101B] border border-white/[0.08] rounded-lg">
-              <button
-                type="button"
-                onClick={() => setBillingPeriod('month')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  billingPeriod === 'month'
-                    ? 'bg-[#D6B87C] text-[#090B10] font-semibold'
-                    : 'text-[#9B9488] hover:text-[#F4EFE6]'
-                }`}
-              >
-                {isEn ? 'Month' : 'Месяц'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingPeriod('year')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  billingPeriod === 'year'
-                    ? 'bg-[#D6B87C] text-[#090B10] font-semibold'
-                    : 'text-[#9B9488] hover:text-[#F4EFE6]'
-                }`}
-              >
-                {isEn ? 'Year · 1,200 ₽' : 'Год · 1 200 ₽'}
-              </button>
+        {/* Single 400 RUB Monthly Plan Card */}
+        <section className="lg:col-span-7 bg-[#0C101B]/95 border border-[#D6B87C]/45 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/[0.07] pb-4">
+            <div>
+              <h2 className="font-luxury text-xl font-semibold text-[#F4EFE6]">
+                {activePlan.label}
+              </h2>
+              <p className="text-xs text-[#9B9488] mt-0.5">
+                {activePlan.speedPolicy} · {activePlan.perMonthNote}
+              </p>
+            </div>
+            <div className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#E7CFA2]">
+              {activePlan.priceRub} ₽{' '}
+              <span className="text-xs font-sans font-normal text-[#9B9488]">
+                {isEn ? '/ mo' : '/ мес'}
+              </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
-            {plans.map((plan) => {
-              const selected = plan.id === activePlan.id;
-              const displayPrice = billingPeriod === 'year' ? 1200 : plan.priceRub;
-              const periodLabel = billingPeriod === 'year' ? (isEn ? '/ yr' : '/ год') : isEn ? '/ mo' : '/ мес';
-              return (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => onSelectPlan(plan.id)}
-                  className={`text-left p-4 rounded-2xl border transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[#121622] border-[#D6B87C]/65'
-                      : 'bg-[#0C101B]/95 border-white/[0.08] hover:border-white/[0.16]'
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-base font-semibold text-[#F4EFE6]">{plan.label}</span>
-                    <span className="font-mono tabular-nums text-base font-semibold text-[#E7CFA2]">
-                      {displayPrice} ₽{' '}
-                      <span className="text-xs font-normal text-[#9B9488]">{periodLabel}</span>
+          {/* Active Included Features */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C9A84C]">
+              {isEn ? 'Included now' : 'Что входит в тариф'}
+            </h3>
+            <ul className="divide-y divide-white/[0.05]">
+              {includedFeatures.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li
+                    key={item.label}
+                    className="py-2.5 flex items-center justify-between gap-3 text-sm text-[#F4EFE6]"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 text-[#E7CFA2] shrink-0" />
+                      <span className="truncate">{item.label}</span>
                     </span>
-                  </div>
-                  <div className="mt-2 flex items-center gap-2 text-xs text-[#9B9488]">
-                    <span>{plan.speedPolicy}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{plan.perMonthNote}</span>
-                  </div>
-                </button>
-              );
-            })}
+                    <Check className="w-4 h-4 text-[#E7CFA2] shrink-0" aria-hidden="true" />
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Paused / Upcoming Features */}
+          <div className="space-y-2 border-t border-white/[0.07] pt-4">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#8C8881]">
+              {isEn ? 'On pause' : 'На паузе'}
+            </h3>
+            <ul className="divide-y divide-white/[0.04]">
+              {pausedFeatures.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li
+                    key={item.label}
+                    className="py-2.5 flex items-center justify-between gap-3 text-sm text-[#8C8881]"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 text-[#7E7A72] shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#9B9488] whitespace-nowrap shrink-0">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Paused' : 'На паузе'}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="pt-1 space-y-2">
+            <button
+              type="button"
+              onClick={handleActivatePlan}
+              className="w-full min-h-[48px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-sm font-semibold transition-colors cursor-pointer"
+            >
+              {planActivated
+                ? isEn
+                  ? 'Plan active · 400 ₽ / mo'
+                  : 'Тариф подключён · 400 ₽ / мес'
+                : isEn
+                  ? 'Subscribe · 400 ₽ / mo'
+                  : 'Оплатить подписку · 400 ₽ / мес'}
+            </button>
+
+            {activationNote && (
+              <p className="text-center text-xs text-[#E7CFA2]" role="status">
+                {isEn
+                  ? 'Monthly plan 400 ₽/mo selected for your personal devices.'
+                  : 'Ежемесячный тариф 400 ₽/мес оформлен на ваши устройства.'}
+              </p>
+            )}
           </div>
         </section>
 
+        {/* Owner Devices Slots */}
         <section className="lg:col-span-5 bg-[#0C101B]/95 border border-white/[0.08] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[#F4EFE6]">
-                {isEn ? 'Active devices' : 'Активные устройства'}
+                {isEn ? 'Your devices' : 'Устройства владельца'}
               </h2>
               <p className="text-xs font-mono tabular-nums text-[#9B9488] mt-0.5">
                 {isEn
-                  ? `${devices.length} of ${activePlan.devicesLimit} slots used`
-                  : `Занято ${devices.length} из ${activePlan.devicesLimit} слотов`}
+                  ? `${devices.length} of ${activePlan.devicesLimit} personal slots`
+                  : `Подключено ${devices.length} из ${activePlan.devicesLimit} личных`}
               </p>
             </div>
             <button
@@ -347,8 +419,8 @@ export function SubscriptionView({
             {limitConflict && (
               <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
                 {isEn
-                  ? `No free slots (${devices.length}/${activePlan.devicesLimit}). Upgrade plan or unlink an old device.`
-                  : `Свободных слотов нет (${devices.length}/${activePlan.devicesLimit}). Выберите тариф с большим лимитом или отвяжите старое устройство.`}
+                  ? `No free slots (${devices.length}/${activePlan.devicesLimit}). Unlink an old device.`
+                  : `Свободных слотов нет (${devices.length}/${activePlan.devicesLimit}). Отвяжите старое устройство.`}
               </div>
             )}
 

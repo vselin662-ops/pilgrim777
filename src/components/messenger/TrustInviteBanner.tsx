@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Ban, Check, Copy, Lock, MessageSquarePlus, QrCode, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  Copy,
+  Lock,
+  MessageSquarePlus,
+  QrCode,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import type { MessengerMember, TrustStatus } from '../../types/messenger';
 
 interface TrustInviteBannerProps {
@@ -68,42 +78,40 @@ export function TrustInviteBanner({
 
   return (
     <>
-      {/* Lock notice when current account is PENDING_TRUST */}
       {myTrustStatus === 'PENDING_TRUST' && (
-        <div className="bg-[#12141C] border border-[#D4AF37]/35 rounded-2xl p-3.5 flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#E5C158] shrink-0">
-            <Lock className="w-4 h-4" />
-          </div>
+        <div className="bg-[#0E121B] border border-white/[0.08] rounded-xl p-3.5 flex items-start gap-3">
+          <Lock className="w-4 h-4 text-[#C9A84C] shrink-0 mt-0.5" />
           <div className="min-w-0 space-y-1">
             <div className="text-xs font-semibold text-[#F5F2EB]">
               Ожидание поручительства (PENDING_TRUST)
             </div>
-            <p className="text-xs text-[#A8A095] leading-relaxed">
-              Доступ к общим чатам откроется сразу после того, как пригласивший вас брат или сестра напишет вам первое личное сообщение.
+            <p className="text-xs text-[#8C8881] leading-relaxed">
+              Доступ к общим чатам откроется после первого личного сообщения от пригласившего вас участника.
             </p>
           </div>
         </div>
       )}
 
-      {/* Pending trust handshake cards for users we invited */}
       {pendingInvitees.map((guest) => (
         <div
           key={guest.userId}
-          className="bg-[#12141C] border border-[#D4AF37]/35 rounded-2xl p-3.5 space-y-3"
+          className="bg-[#0E121B] border border-white/[0.08] rounded-xl p-4 space-y-3"
         >
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#E5C158] shrink-0">
-              <ShieldAlert className="w-4 h-4" />
-            </div>
+            <ShieldAlert className="w-4 h-4 text-[#C9A84C] shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#E5C158]">
+                <span className="text-xs font-semibold text-[#C9A84C]">
                   Поручительство за новичка
                 </span>
-                <span className="font-mono text-[11px] text-[#9B9488]">{guest.userId}</span>
+                <span className="font-mono text-[11px] text-[#8C8881]">{guest.userId}</span>
               </div>
-              <p className="text-xs text-[#F5F2EB] leading-relaxed">
-                По вашему приглашению пришёл <span className="font-semibold">{guest.firstName} {guest.lastName}</span>. Вы доверяете ему? Напишите ему личное сообщение для активации.
+              <p className="text-xs text-[#DFD8CA] leading-relaxed">
+                По вашему приглашению пришёл{' '}
+                <span className="font-semibold text-[#F5F2EB]">
+                  {guest.firstName} {guest.lastName}
+                </span>
+                . Напишите личное сообщение для активации аккаунта.
               </p>
             </div>
           </div>
@@ -112,47 +120,44 @@ export function TrustInviteBanner({
             <button
               type="button"
               onClick={() => onStartDirectActivation(guest)}
-              className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#0A0B0E] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-              <span>Написать лично для активации</span>
+              <span>Написать и активировать</span>
             </button>
             <button
               type="button"
               onClick={() => onBlockForever(guest.userId)}
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-[#1A1419] hover:bg-rose-950/50 border border-rose-500/30 text-xs font-medium text-rose-300 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 hover:bg-rose-950/40 text-xs font-medium text-rose-300 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Ban className="w-3.5 h-3.5 shrink-0" />
-              <span>Заблокировать навсегда</span>
+              <span>Заблокировать</span>
             </button>
           </div>
         </div>
       ))}
 
-      {/* QR & Invite link modal */}
       {inviteOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Пригласить в общину Пилигрим"
           onClick={onCloseInviteModal}
         >
           <div
-            className="w-full sm:max-w-md bg-[#0A0B0E] border border-[#D4AF37]/35 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-md bg-[#0D1017] border border-white/[0.1] rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#E5C158] shrink-0">
-                  <QrCode className="w-5 h-5" />
-                </div>
+                <QrCode className="w-5 h-5 text-[#C9A84C] shrink-0" />
                 <div>
-                  <h2 className="font-luxury text-xl font-semibold text-[#F5F2EB]">
-                    Приглашение в общину
+                  <h2 className="text-lg font-semibold text-[#F5F2EB]">
+                    Приглашение по QR
                   </h2>
-                  <p className="text-xs text-[#9B9488]">
-                    Защита от ботов · Активация вашим первым сообщением
+                  <p className="text-xs text-[#8C8881]">
+                    Активация вашим первым личным сообщением
                   </p>
                 </div>
               </div>
@@ -160,14 +165,14 @@ export function TrustInviteBanner({
                 type="button"
                 onClick={onCloseInviteModal}
                 aria-label="Закрыть окно приглашения"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#9B9488] hover:text-[#F5F2EB] cursor-pointer"
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#8C8881] hover:text-[#F5F2EB] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="bg-[#12141C] border border-[#D4AF37]/25 rounded-2xl p-5 flex flex-col items-center gap-4">
-              <div className="p-3 rounded-2xl bg-[#F5F2EB] shadow-inner">
+            <div className="flex flex-col items-center gap-4 py-2">
+              <div className="p-3.5 rounded-2xl bg-[#F5F2EB]">
                 <div
                   className="grid gap-1"
                   style={{ gridTemplateColumns: `repeat(${qrMatrix.size}, minmax(0, 1fr))` }}
@@ -175,31 +180,31 @@ export function TrustInviteBanner({
                   {qrMatrix.cells.map((filled, idx) => (
                     <span
                       key={idx}
-                      className={`w-2.5 h-2.5 rounded-[2px] ${filled ? 'bg-[#0A0B0E]' : 'bg-transparent'}`}
+                      className={`w-2.5 h-2.5 rounded-[2px] ${filled ? 'bg-[#080A0F]' : 'bg-transparent'}`}
                     />
                   ))}
                 </div>
               </div>
 
-              <div className="w-full space-y-2 text-center">
-                <div className="text-xs text-[#CFC7B7] font-mono break-all bg-[#0A0B0E] border border-white/[0.06] rounded-xl px-3 py-2">
+              <div className="w-full space-y-2.5 text-center">
+                <div className="text-xs text-[#DFD8CA] font-mono break-all bg-[#131723] rounded-xl px-3 py-2.5">
                   {inviteUrl}
                 </div>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#0A0B0E] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copied ? 'Ссылка скопирована' : 'Скопировать пригласительную ссылку'}</span>
+                  <span>{copied ? 'Ссылка скопирована' : 'Скопировать приглашение'}</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex items-start gap-2.5 text-xs text-[#A8A095] leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 text-xs text-[#8C8881] leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-[#C9A84C] shrink-0 mt-0.5" />
               <span>
-                Новый человек попадёт в статус <span className="text-[#F5F2EB] font-medium">PENDING_TRUST</span> и не сможет писать в общие комнаты, пока вы лично не откроете с ним диалог.
+                Новый участник получит статус <span className="text-[#DFD8CA]">PENDING_TRUST</span> и сможет писать в общие группы после вашего первого сообщения ему.
               </span>
             </div>
           </div>

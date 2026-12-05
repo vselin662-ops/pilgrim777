@@ -6,3 +6,16 @@ coverage/
 *.log
 .env*
 !.env.example
+cmake-build-*/
+cpp20-core/build/
+*.o
+*.a
+*.so
+*.db
+*.db-wal
+*.db-shm
+*.apk
+.gradle/
+public/assets/aistudio/
+public/piligrim-ui-export.zip
+
