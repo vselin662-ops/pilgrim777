@@ -28,12 +28,14 @@ if [ ! -f "$UI_DIR/dist/index.html" ]; then
 fi
 
 echo "[2/6] Deploying web assets into $APP_DIR/app/src/main/assets/www..."
-WWW_DIR="$APP_DIR/app/src/main/assets/www"
+ASSETS_ROOT="$APP_DIR/app/src/main/assets"
+WWW_DIR="$ASSETS_ROOT/www"
+rm -rf "$ASSETS_ROOT/assets" "$ASSETS_ROOT/index.html"
 mkdir -p "$WWW_DIR"
 rm -rf "$WWW_DIR"/*
 cp -r "$UI_DIR/dist/"* "$WWW_DIR/"
 rm -rf "$WWW_DIR/assets/aistudio" "$WWW_DIR/piligrim-ui-export.zip"
-du -sh "$WWW_DIR"
+du -sh "$ASSETS_ROOT" "$WWW_DIR"
 
 echo "[3/6] Ensuring CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS & cleartext relay access in AndroidManifest.xml..."
 MANIFEST="$APP_DIR/app/src/main/AndroidManifest.xml"

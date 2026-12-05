@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="${1:-/root/piligrim-app-v2}"
+DL_APK="/var/www/piligrim-dl/piligrim.apk"
+
+if [ -f "$DL_APK" ] && [ ! -f /backups/piligrim_old_before_rebuild.apk ]; then
+  mkdir -p /backups
+  cp "$DL_APK" /backups/piligrim_old_before_rebuild.apk
+fi
+
+bash "$SCRIPT_DIR/install_on_vps.sh" "$APP_DIR" --rebuild
+
+BUILT_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+if [ ! -f "$BUILT_APK" ]; then
+  echo "ERROR: Built APK not found at $BUILT_APK"
+  exit 1
+fi
+
+mkdir -p /var/www/piligrim-dl
+cp "$BUILT_APK" "$DL_APK.tmp"
+mv -f "$DL_APK.tmp" "$DL_APK"
+
+echo "=== VERIFY ==="
+ls -lh "$DL_APK"
+echo "SLN-2: $(systemctl is-active sln2-gateway || true)"
+echo "SLN-3: $(curl -s http://127.0.0.1:8095/health || true)"
+echo "TAP LINK IN TERMIUS TO DOWNLOAD:"
+echo "http://37.18.102.64"

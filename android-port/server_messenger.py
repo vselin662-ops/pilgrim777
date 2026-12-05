@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import uuid
 import sqlite3
@@ -6,11 +7,19 @@ from aiohttp import web
 
 DB = "/opt/sln3_messenger/relay.db"
 MEDIA = "/opt/sln3_messenger/media_tmp"
+MAX_BLOB_LEN = 65536
+MAX_QUEUE_PER_UID = 500
+MAX_MEDIA_BYTES = 25 * 1024 * 1024
+MEDIA_TTL_SEC = 24 * 3600
+HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+HEX32_RE = re.compile(r"^[0-9a-f]{32}$")
+
 os.makedirs(os.path.dirname(DB), exist_ok=True)
 os.makedirs(MEDIA, exist_ok=True)
 
-conn = sqlite3.connect(DB, check_same_thread=False)
+conn = sqlite3.connect(DB, timeout=15.0, check_same_thread=False)
 conn.execute("PRAGMA journal_mode=WAL;")
+conn.execute("PRAGMA busy_timeout=5000;")
 conn.executescript("""
 CREATE TABLE IF NOT EXISTS queue (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,21 +109,55 @@ async def cors_middleware(request, handler):
     return resp
 
 
+async def read_json_object(req):
+    try:
+        data = await req.json()
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def sweep_expired_media():
+    now = time.time()
+    try:
+        for name in os.listdir(MEDIA):
+            if not name.endswith(".bin"):
+                continue
+            path = os.path.join(MEDIA, name)
+            try:
+                if now - os.path.getmtime(path) > MEDIA_TTL_SEC:
+                    os.remove(path)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
 async def health(req):
     return web.json_response({"ok": True, "service": "piligrim-messenger-relay"})
 
 
 async def send_msg(req):
-    d = await req.json()
-    to_id = str(d.get("to", "")).strip()
-    from_id = str(d.get("from", "")).strip()
-    kind = str(d.get("kind", "msg"))
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    to_id = str(d.get("to", "")).strip()[:64]
+    from_id = str(d.get("from", "")).strip()[:64]
+    kind = str(d.get("kind", "msg")).strip()[:32] or "msg"
     blob = str(d.get("blob", ""))
     if not to_id or not from_id or not blob:
         return web.json_response({"ok": False, "error": "missing_fields"}, status=400)
+    if len(blob) > MAX_BLOB_LEN:
+        return web.json_response({"ok": False, "error": "payload_too_large"}, status=413)
     conn.execute(
         "INSERT INTO queue(to_id, from_id, kind, blob) VALUES (?, ?, ?, ?)",
         (to_id, from_id, kind, blob),
+    )
+    conn.execute(
+        """DELETE FROM queue WHERE to_id=? AND id <= (
+            SELECT id FROM queue WHERE to_id=? ORDER BY id DESC LIMIT 1 OFFSET ?
+        )""",
+        (to_id, to_id, MAX_QUEUE_PER_UID - 1),
     )
     conn.commit()
     return web.json_response({"ok": True})
@@ -138,12 +181,16 @@ async def poll_msg(req):
 
 
 async def post_general(req):
-    d = await req.json()
-    from_id = str(d.get("from", "")).strip()
-    kind = str(d.get("kind", "general"))
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    from_id = str(d.get("from", "")).strip()[:64]
+    kind = str(d.get("kind", "general")).strip()[:32] or "general"
     blob = str(d.get("blob", ""))
     if not from_id or not blob:
         return web.json_response({"ok": False, "error": "missing_fields"}, status=400)
+    if len(blob) > MAX_BLOB_LEN:
+        return web.json_response({"ok": False, "error": "payload_too_large"}, status=413)
     cur = conn.execute(
         "INSERT INTO general_messages(from_id, kind, blob) VALUES (?, ?, ?)",
         (from_id, kind, blob),
@@ -185,8 +232,10 @@ async def get_general(req):
 
 
 async def upsert_stream(req):
-    d = await req.json()
-    sid = str(d.get("id", "")).strip()
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    sid = str(d.get("id", "")).strip()[:64]
     if not sid:
         return web.json_response({"ok": False}, status=400)
     now_ms = int(time.time() * 1000)
@@ -248,9 +297,11 @@ async def list_streams(req):
 
 
 async def stream_viewer_action(req):
-    sid = req.match_info["sid"]
-    d = await req.json()
-    vid = str(d.get("viewerId", "")).strip()
+    sid = req.match_info["sid"][:64]
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    vid = str(d.get("viewerId", "")).strip()[:64]
     action = str(d.get("action", "heartbeat"))
     viewers = STREAM_VIEWERS.setdefault(sid, {})
     if vid:
@@ -265,9 +316,11 @@ async def stream_viewer_action(req):
 
 
 async def post_stream_chat(req):
-    sid = req.match_info["sid"]
-    d = await req.json()
-    mid = str(d.get("id", uuid.uuid4().hex))
+    sid = req.match_info["sid"][:64]
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    mid = str(d.get("id", uuid.uuid4().hex))[:64]
     now_ms = int(time.time() * 1000)
     conn.execute(
         """INSERT OR IGNORE INTO stream_chat
@@ -324,23 +377,28 @@ async def get_stream_chat(req):
 
 
 async def upsert_profile(req):
-    d = await req.json()
-    uid = str(d.get("uid", "")).strip()
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    uid = str(d.get("uid", "")).strip()[:64]
     if not uid:
         return web.json_response({"ok": False}, status=400)
+    raw_handle = str(d.get("handle", "")).strip().lstrip("@").lower()[:32]
+    raw_hash = str(d.get("phone_hash", "") or d.get("phoneHash", "")).strip().lower()
+    phone_hash = raw_hash if HEX64_RE.fullmatch(raw_hash) else ""
     conn.execute(
         "INSERT OR REPLACE INTO users(uid, handle, phone_hash, name, avatar, city, church_id, ministry, trust_status, inviter_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (
             uid,
-            str(d.get("handle", "")).strip().lower(),
-            str(d.get("phone_hash", "") or d.get("phoneHash", "")).strip().lower(),
-            str(d.get("name", "Участник")),
-            str(d.get("avatar", "")),
-            str(d.get("city", "")),
-            str(d.get("church_id", "")),
-            str(d.get("ministry", "parishioner")),
+            raw_handle,
+            phone_hash,
+            str(d.get("name", "Участник"))[:80],
+            str(d.get("avatar", ""))[:512],
+            str(d.get("city", ""))[:80],
+            str(d.get("church_id", ""))[:80],
+            str(d.get("ministry", "parishioner"))[:40],
             "ACTIVE",
-            str(d.get("inviter_id", "")),
+            str(d.get("inviter_id", ""))[:64],
         ),
     )
     conn.commit()
@@ -349,7 +407,7 @@ async def upsert_profile(req):
 
 async def list_members(req):
     rows = conn.execute(
-        "SELECT uid, handle, phone_hash, name, avatar, city, church_id, ministry, trust_status FROM users ORDER BY rowid DESC LIMIT 200"
+        "SELECT uid, handle, name, avatar, city, church_id, ministry, trust_status FROM users ORDER BY rowid DESC LIMIT 200"
     ).fetchall()
     return web.json_response(
         {
@@ -357,13 +415,12 @@ async def list_members(req):
                 {
                     "uid": r[0],
                     "handle": r[1],
-                    "phone_hash": r[2],
-                    "name": r[3],
-                    "avatar": r[4],
-                    "city": r[5],
-                    "church_id": r[6],
-                    "ministry": r[7],
-                    "trust": r[8],
+                    "name": r[2],
+                    "avatar": r[3],
+                    "city": r[4],
+                    "church_id": r[5],
+                    "ministry": r[6],
+                    "trust": r[7],
                 }
                 for r in rows
             ]
@@ -372,11 +429,17 @@ async def list_members(req):
 
 
 async def match_contacts(req):
-    d = await req.json()
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
     raw_hashes = d.get("hashes", [])
     if not isinstance(raw_hashes, list):
         return web.json_response({"matches": []})
-    clean = [str(h).strip().lower() for h in raw_hashes if isinstance(h, str) and str(h).strip()][:500]
+    clean = [
+        str(h).strip().lower()
+        for h in raw_hashes
+        if isinstance(h, str) and HEX64_RE.fullmatch(str(h).strip().lower())
+    ][:200]
     if not clean:
         return web.json_response({"matches": []})
     placeholders = ",".join("?" for _ in clean)
@@ -405,25 +468,33 @@ async def match_contacts(req):
 
 
 async def up_media(req):
-    fid = uuid.uuid4().hex
+    sweep_expired_media()
     data = await req.read()
+    if len(data) > MAX_MEDIA_BYTES:
+        return web.json_response({"ok": False, "error": "media_too_large"}, status=413)
+    fid = uuid.uuid4().hex
     with open(f"{MEDIA}/{fid}.bin", "wb") as fh:
         fh.write(data)
     return web.json_response({"file_id": fid, "size": len(data)})
 
 
 async def dl_media(req):
-    fid = os.path.basename(req.match_info["fid"])
+    fid = os.path.basename(req.match_info["fid"]).lower()
+    if not HEX32_RE.fullmatch(fid):
+        return web.Response(status=400)
     p = f"{MEDIA}/{fid}.bin"
     if not os.path.exists(p):
         return web.Response(status=404)
     with open(p, "rb") as fh:
         data = fh.read()
-    os.remove(p)
+    try:
+        os.remove(p)
+    except OSError:
+        pass
     return web.Response(body=data, content_type="application/octet-stream")
 
 
-app = web.Application(client_max_size=150 * 1024 * 1024, middlewares=[cors_middleware])
+app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares=[cors_middleware])
 app.router.add_get("/health", health)
 app.router.add_post("/send", send_msg)
 app.router.add_get("/poll", poll_msg)

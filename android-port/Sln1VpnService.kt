@@ -28,32 +28,42 @@ class Sln1VpnService : VpnService() {
     }
 
     private fun dial(routeMode: String): Pair<Int, String> {
-        if (routeMode != "backup") {
-            val f2 = Sln2Core.nativeAllocSocket()
-            if (cancelled) return 0 to ""
-            if (f2 >= 0 && protect(f2)) {
-                val ip = Sln2Core.nativeConnect(
-                    "37.18.102.64",
-                    8443,
-                    "LWaDa25pURILQizMCNAsSDusEgkX2L307N3zgVnKxX0="
-                )
+        stopCores()
+        val prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val srv = prefs.getString(MainActivity.KEY_SERVER_IP, "")?.trim().orEmpty()
+        val cred = prefs.getString(MainActivity.KEY_PSK_SLN2, "")?.trim().orEmpty()
+        if (srv.isEmpty() || cred.isEmpty()) return -1 to "NO_KEY"
+
+        if (routeMode == "backup") {
+            val sln1Pub = prefs.getString(MainActivity.KEY_PSK_SLN1_PUB, "")?.trim().orEmpty()
+            val sln1Port = prefs.getInt(MainActivity.KEY_SLN1_PORT, 0)
+            if (sln1Pub.isNotEmpty() && sln1Port > 0) {
+                status = "Connecting SLN-1..."
+                val f1 = try { Sln1Core.nativeAllocSocket() } catch (_: Throwable) { -1 }
                 if (cancelled) return 0 to ""
-                if (ip.startsWith("10.")) return 2 to ip
+                if (f1 < 0 || !protect(f1)) return -1 to "ERR_PROTECT fd=$f1"
+                val ip1 = Sln1Core.nativeConnect(srv, sln1Port, sln1Pub)
+                if (cancelled) return 0 to ""
+                if (ip1.startsWith("10.")) return 1 to ip1
+                stopCores()
             }
-            Sln2Core.nativeStopTunnel()
         }
 
-        status = "Connecting SLN-1..."
-        val f1 = Sln1Core.nativeAllocSocket()
+        status = "Connecting SLN-2..."
+        val f2 = try { Sln2Core.nativeAllocSocket() } catch (_: Throwable) { -1 }
         if (cancelled) return 0 to ""
-        if (f1 < 0 || !protect(f1)) return -1 to "ERR_PROTECT fd=$f1"
-        val ip = Sln1Core.nativeConnect(
-            "37.18.102.64",
-            443,
-            "kWOIHje8/MOj8JkUFQiqCFDuVWDo+G4wK6Daqsx/0gE="
-        )
+        if (f2 < 0 || !protect(f2)) {
+            stopCores()
+            return -1 to "ERR_PROTECT fd=$f2"
+        }
+
+        val res = Sln2Core.nativeConnect(srv, 443, cred)
         if (cancelled) return 0 to ""
-        return if (ip.startsWith("10.")) 1 to ip else -1 to "FAIL: $ip (fd=$f1)"
+        if (res == "OK") return 2 to "10.89.0.2"
+        if (res.startsWith("10.")) return 2 to res
+
+        stopCores()
+        return -1 to "FAIL: $res"
     }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
@@ -101,9 +111,11 @@ class Sln1VpnService : VpnService() {
                     .setSession("Piligrim")
                     .addAddress(res, 24)
                     .addRoute("0.0.0.0", 0)
+                    .addAddress("fd00::2", 128)
+                    .addRoute("::", 0)
                     .addDnsServer("1.1.1.1")
                     .addDnsServer("8.8.8.8")
-                    .setMtu(1280)
+                    .setMtu(1140)
 
                 if (!killSwitch) {
                     builder.allowBypass()

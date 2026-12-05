@@ -39,6 +39,11 @@ class MainActivity : Activity() {
         private const val REQ_MEDIA_PERMS = 102
 
         const val PREFS_NAME = "piligrim_prefs"
+        const val KEY_SERVER_IP = "server_ip"
+        const val KEY_PSK_SLN1 = "psk_sln1"
+        const val KEY_PSK_SLN2 = "psk_sln2"
+        const val KEY_PSK_SLN1_PUB = "psk_sln1_pub"
+        const val KEY_SLN1_PORT = "sln1_port"
         const val KEY_ROUTE_MODE = "route_mode"
         const val KEY_BYPASS_PACKAGES = "bypass_packages"
         const val KEY_KILL_SWITCH = "kill_switch"
@@ -295,7 +300,62 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun saveVpnInviteCode(code: String): Boolean {
+        val raw = code.trim()
+        val parts = raw.split('|', limit = 2)
+        val ip = if (parts.size == 2) parts[0].trim() else ""
+        val cred = if (parts.size == 2) parts[1].trim() else raw
+        if (ip.isEmpty() || !cred.contains(':')) return false
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SERVER_IP, ip)
+            .putString(KEY_PSK_SLN1, cred)
+            .putString(KEY_PSK_SLN2, cred)
+            .apply()
+        return true
+    }
+
+    private fun hasSavedVpnKey(): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val srv = prefs.getString(KEY_SERVER_IP, "")?.trim().orEmpty()
+        val cred = prefs.getString(KEY_PSK_SLN2, "")?.trim().orEmpty()
+        return srv.isNotEmpty() && cred.contains(':')
+    }
+
+    private fun promptVpnKeyDialog(startAfterSave: Boolean) {
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+        }
+        val inp = android.widget.EditText(this).apply {
+            hint = "37.18.102.64|1001:..."
+        }
+        box.addView(inp)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Активация PILIGRIM VPN")
+            .setMessage("Вставьте персональный крипто-ключ доступа (IP|id:hex):")
+            .setView(box)
+            .setCancelable(true)
+            .setNegativeButton("Позже", null)
+            .setPositiveButton("Активировать") { _, _ ->
+                if (saveVpnInviteCode(inp.text.toString())) {
+                    if (startAfterSave) {
+                        startVpn()
+                    }
+                } else {
+                    pushStatus("NO_KEY")
+                    promptVpnKeyDialog(startAfterSave)
+                }
+            }
+            .show()
+    }
+
     private fun startVpn() {
+        val cur = Sln1VpnService.status
+        if (!hasSavedVpnKey() || cur.contains("ERR_CRED_FORMAT") || cur == "NO_KEY") {
+            promptVpnKeyDialog(startAfterSave = true)
+            return
+        }
         val prep = VpnService.prepare(this)
         if (prep != null) {
             startActivityForResult(prep, REQ_VPN_PREP)
@@ -368,6 +428,17 @@ class MainActivity : Activity() {
                 .edit()
                 .putBoolean(KEY_KILL_SWITCH, enabled)
                 .apply()
+        }
+
+        @JavascriptInterface
+        fun activateInvite(code: String): Boolean = saveVpnInviteCode(code)
+
+        @JavascriptInterface
+        fun hasVpnKey(): Boolean = hasSavedVpnKey()
+
+        @JavascriptInterface
+        fun promptVpnKey() {
+            runOnUiThread { promptVpnKeyDialog(startAfterSave = false) }
         }
     }
 
