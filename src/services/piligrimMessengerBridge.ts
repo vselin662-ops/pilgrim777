@@ -412,9 +412,20 @@ export function parseVCardEntries(vcardText: string): Array<{ name: string; phon
   return entries;
 }
 
+const PUBLIC_WEB_APP_URL = (
+  import.meta.env.VITE_PUBLIC_WEB_URL?.trim() || 'http://37.18.102.64/call/'
+);
+
 export function buildGuestCallInviteUrl(meetingId: string, hostName?: string): string {
   if (typeof window === 'undefined') return `?call=${encodeURIComponent(meetingId)}`;
-  const url = new URL(window.location.href);
+  const host = window.location.hostname;
+  const isPrivateOrigin =
+    host === 'appassets.androidplatform.net' ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    window.location.protocol === 'file:';
+  const baseUrl = isPrivateOrigin ? PUBLIC_WEB_APP_URL : window.location.href;
+  const url = new URL(baseUrl);
   url.search = '';
   url.hash = '';
   url.searchParams.set('call', meetingId);

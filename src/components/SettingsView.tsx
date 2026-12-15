@@ -30,32 +30,11 @@ export function SettingsView({
 
   const rows: Array<{ key: keyof UserSettings; title: string; subtitle: string }> = [
     {
-      key: 'autoConnect',
-      title: isEn ? 'Auto-connect' : 'Автоподключение',
-      subtitle: isEn
-        ? 'Start protection automatically when device boots'
-        : 'Включать защиту сразу после запуска устройства',
-    },
-    {
       key: 'killSwitch',
       title: isEn ? 'Leak protection (Kill Switch)' : 'Защита от утечек (Kill Switch)',
       subtitle: isEn
-        ? 'Pause traffic if the encrypted route drops'
-        : 'Блокировать передачу без активного защищённого канала',
-    },
-    {
-      key: 'seamlessRoaming',
-      title: isEn ? 'Seamless Wi-Fi / LTE roaming' : 'Плавный переход Wi-Fi / LTE',
-      subtitle: isEn
-        ? 'Keep session stable when switching networks'
-        : 'Сохранять соединение при смене сотовой сети и Wi-Fi',
-    },
-    {
-      key: 'biometricDeviceApproval',
-      title: isEn ? 'Biometric device approval' : 'Подтверждение устройств отпечатком',
-      subtitle: isEn
-        ? 'Allow linking new devices only after fingerprint check'
-        : 'Привязывать новые устройства только после проверки владельца',
+        ? 'Block direct unencrypted traffic outside the active VpnService tunnel'
+        : 'Блокировать прямой трафик вне активного защищённого канала Android VpnService',
     },
   ];
 

@@ -5,7 +5,6 @@ import {
   Copy,
   CreditCard,
   FileArchive,
-  Fingerprint,
   Globe,
   Laptop,
   Music,
@@ -27,9 +26,7 @@ interface SubscriptionViewProps {
   selectedPlanId: string;
   onSelectPlan: (id: string) => void;
   devices: LinkedDevice[];
-  onAddDevice: (name: string, platform: string) => void;
   onRemoveDevice: (id: string) => void;
-  biometricRequired: boolean;
   onOpenAmbassador: () => void;
 }
 
@@ -39,23 +36,15 @@ export function SubscriptionView({
   selectedPlanId,
   onSelectPlan,
   devices,
-  onAddDevice,
   onRemoveDevice,
-  biometricRequired,
   onOpenAmbassador,
 }: SubscriptionViewProps) {
   const isEn = lang === 'en';
-  const [planActivated, setPlanActivated] = useState(false);
-  const [activationNote, setActivationNote] = useState(false);
+  const [billingNoticeOpen, setBillingNoticeOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteSeconds, setInviteSeconds] = useState(120);
-  const [inviteToken, setInviteToken] = useState('PLN-84K9-M2V');
+  const [inviteToken, setInviteToken] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
-  const [pendingDevicePrompt, setPendingDevicePrompt] = useState<{
-    name: string;
-    platform: string;
-  } | null>(null);
-  const [limitConflict, setLimitConflict] = useState(false);
 
   const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0];
 
@@ -71,9 +60,10 @@ export function SubscriptionView({
   const qrMatrix = useMemo(() => {
     const size = 11;
     const cells: boolean[] = [];
+    const src = inviteToken || 'PLN-READY';
     let seed = 0;
-    for (let i = 0; i < inviteToken.length; i++) {
-      seed = (seed * 31 + inviteToken.charCodeAt(i)) % 9973;
+    for (let i = 0; i < src.length; i++) {
+      seed = (seed * 31 + src.charCodeAt(i)) % 9973;
     }
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
@@ -130,19 +120,15 @@ export function SubscriptionView({
         { icon: Speaker, label: 'AI-колонка' },
       ];
 
-  const handleActivatePlan = () => {
+  const handleOpenBillingNotice = () => {
     onSelectPlan(activePlan.id);
-    setPlanActivated(true);
-    setActivationNote(true);
-    window.setTimeout(() => setActivationNote(false), 3200);
+    setBillingNoticeOpen((v) => !v);
   };
 
   const handleOpenInvite = () => {
-    setInviteToken(
-      `PLN-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`
-    );
+    const raw = crypto?.randomUUID?.().replace(/-/g, '').slice(0, 8).toUpperCase() ?? Date.now().toString(36).toUpperCase();
+    setInviteToken(`PLN-${raw}`);
     setCopiedLink(false);
-    setLimitConflict(false);
     setInviteOpen(true);
   };
 
@@ -153,30 +139,7 @@ export function SubscriptionView({
     window.setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  const handleSimulateScan = () => {
-    const sampleDevices = [
-      { name: 'Galaxy S25', platform: 'Android 16' },
-      { name: 'iPad Pro M4', platform: 'iPadOS' },
-      { name: 'ThinkPad X1', platform: 'Linux' },
-    ];
-    const candidate = sampleDevices[devices.length % sampleDevices.length];
-    if (devices.length >= activePlan.devicesLimit) {
-      setLimitConflict(true);
-      return;
-    }
-    setInviteOpen(false);
-    if (biometricRequired) {
-      setPendingDevicePrompt(candidate);
-    } else {
-      onAddDevice(candidate.name, candidate.platform);
-    }
-  };
-
-  const confirmBiometricAdd = () => {
-    if (!pendingDevicePrompt) return;
-    onAddDevice(pendingDevicePrompt.name, pendingDevicePrompt.platform);
-    setPendingDevicePrompt(null);
-  };
+  const slotsFull = devices.length >= activePlan.devicesLimit;
 
   return (
     <div className="space-y-6 pb-32 lg:pb-8">
@@ -221,7 +184,6 @@ export function SubscriptionView({
             </div>
           </div>
 
-          {/* Active Included Features */}
           <div className="space-y-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C9A84C]">
               {isEn ? 'Included now' : 'Что входит в тариф'}
@@ -245,7 +207,6 @@ export function SubscriptionView({
             </ul>
           </div>
 
-          {/* Paused / Upcoming Features */}
           <div className="space-y-2 border-t border-white/[0.07] pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#8C8881]">
               {isEn ? 'On pause' : 'На паузе'}
@@ -272,27 +233,24 @@ export function SubscriptionView({
             </ul>
           </div>
 
-          <div className="pt-1 space-y-2">
+          <div className="pt-1 space-y-2.5">
             <button
               type="button"
-              onClick={handleActivatePlan}
+              onClick={handleOpenBillingNotice}
               className="w-full min-h-[48px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-sm font-semibold transition-colors cursor-pointer"
             >
-              {planActivated
-                ? isEn
-                  ? 'Plan active · 400 ₽ / mo'
-                  : 'Тариф подключён · 400 ₽ / мес'
-                : isEn
-                  ? 'Subscribe · 400 ₽ / mo'
-                  : 'Оплатить подписку · 400 ₽ / мес'}
+              {isEn ? 'Connect plan · 400 ₽ / mo' : 'Подключить подписку · 400 ₽ / мес'}
             </button>
 
-            {activationNote && (
-              <p className="text-center text-xs text-[#E7CFA2]" role="status">
+            {billingNoticeOpen && (
+              <div
+                className="rounded-xl bg-[#131826] border border-[#D6B87C]/30 p-3.5 text-xs text-[#DFD8CA] leading-relaxed"
+                role="status"
+              >
                 {isEn
-                  ? 'Monthly plan 400 ₽/mo selected for your personal devices.'
-                  : 'Ежемесячный тариф 400 ₽/мес оформлен на ваши устройства.'}
-              </p>
+                  ? 'Automatic payment gateway & personal SLN-2 key provisioning (up to 3 owner devices) connects once gateway billing is enabled on the server.'
+                  : 'Приём оплаты (400 ₽/мес) с автоматической выдачей персонального ключа доступа до 3 устройств подключается через платёжный шлюз. Пока доступ выдаётся вручную в Инженерном отсеке.'}
+              </div>
             )}
           </div>
         </section>
@@ -312,8 +270,9 @@ export function SubscriptionView({
             </div>
             <button
               type="button"
+              disabled={slotsFull}
               onClick={handleOpenInvite}
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-40 text-[#090B10] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {isEn ? 'Add' : 'Добавить'}
@@ -325,7 +284,7 @@ export function SubscriptionView({
               <div key={dev.id} className="py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#181B26] border border-white/[0.06] flex items-center justify-center shrink-0 text-[#B8C0D0]">
-                    {dev.platform.includes('macOS') || dev.platform.includes('Linux') ? (
+                    {dev.platform.includes('macOS') || dev.platform.includes('Linux') || dev.platform.includes('Windows') ? (
                       <Laptop className="w-4 h-4" />
                     ) : (
                       <Smartphone className="w-4 h-4" />
@@ -371,7 +330,7 @@ export function SubscriptionView({
               <div className="flex items-center gap-2.5">
                 <QrCode className="w-5 h-5 text-[#E7CFA2]" />
                 <h3 className="text-base font-semibold text-[#F1F3F8]">
-                  {isEn ? 'Link device' : 'Подключить устройство'}
+                  {isEn ? 'Link another device' : 'Привязать ещё одно устройство'}
                 </h3>
               </div>
               <button
@@ -385,12 +344,12 @@ export function SubscriptionView({
             </div>
 
             <p className="text-xs text-[#868E9E] leading-relaxed">
-              {isEn ? 'One-time token expires in ' : 'Одноразовый токен действует '}
+              {isEn ? 'One-time link token expires in ' : 'Одноразовый токен действует '}
               <span className="font-mono tabular-nums text-[#F1F3F8]">
                 {inviteSeconds}
                 {isEn ? 's' : 'с'}
               </span>
-              {isEn ? ' and burns after 1 activation.' : ' и сгорает после 1 активации. Конфиг в буфер не попадает.'}
+              {isEn ? ' (up to 3 owner devices per plan).' : ' (до 3 устройств на один аккаунт).'}
             </p>
 
             <div className="flex justify-center py-2">
@@ -416,79 +375,20 @@ export function SubscriptionView({
               </div>
             </div>
 
-            {limitConflict && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
-                {isEn
-                  ? `No free slots (${devices.length}/${activePlan.devicesLimit}). Unlink an old device.`
-                  : `Свободных слотов нет (${devices.length}/${activePlan.devicesLimit}). Отвяжите старое устройство.`}
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={handleCopyDeepLink}
-                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1A1E2B] hover:bg-[#222738] text-[#F1F3F8] text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {copiedLink ? <Check className="w-4 h-4 text-[#E7CFA2]" /> : <Copy className="w-4 h-4" />}
-                {copiedLink
-                  ? isEn
-                    ? 'Link copied'
-                    : 'Ссылка скопирована'
-                  : isEn
-                    ? 'Share link'
-                    : 'Отправить ссылку'}
-              </button>
-              <button
-                type="button"
-                onClick={handleSimulateScan}
-                className="flex-1 min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {isEn ? 'Test: 2nd phone scan' : 'Тест: скан со 2-го телефона'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {pendingDevicePrompt && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={isEn ? 'Biometric approval' : 'Подтверждение отпечатком пальца'}
-        >
-          <div className="w-full sm:max-w-sm bg-[#0C111E] border border-white/[0.12] rounded-t-3xl sm:rounded-3xl p-6 text-center space-y-5">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#D6B87C]/12 border border-[#D6B87C]/35 flex items-center justify-center text-[#E7CFA2]">
-              <Fingerprint className="w-7 h-7" />
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="text-base font-semibold text-[#F2F5FA]">
-                {isEn ? 'Allow access?' : 'Разрешить вход?'}
-              </h3>
-              <p className="text-xs text-[#8D99B2]">
-                {isEn ? 'Device ' : 'Устройство '}
-                <span className="text-[#F2F5FA] font-medium">{pendingDevicePrompt.name}</span> (
-                {pendingDevicePrompt.platform}){' '}
-                {isEn ? 'requests a subscription slot.' : 'запрашивает слот подписки.'}
-              </p>
-            </div>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPendingDevicePrompt(null)}
-                className="flex-1 min-h-[44px] rounded-xl bg-[#1A1E2B] text-[#C8CEDB] text-xs font-medium cursor-pointer"
-              >
-                {isEn ? 'Decline' : 'Отклонить'}
-              </button>
-              <button
-                type="button"
-                onClick={confirmBiometricAdd}
-                className="flex-1 min-h-[44px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold cursor-pointer"
-              >
-                {isEn ? 'Approve with fingerprint' : 'Подтвердить отпечатком'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleCopyDeepLink}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copiedLink
+                ? isEn
+                  ? 'Link copied'
+                  : 'Ссылка скопирована'
+                : isEn
+                  ? 'Copy device link'
+                  : 'Скопировать ссылку для устройства'}
+            </button>
           </div>
         </div>
       )}

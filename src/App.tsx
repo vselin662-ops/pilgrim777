@@ -67,24 +67,38 @@ const PLANS_BY_LANG: Record<AppLanguage, PlanTier[]> = {
   ],
 };
 
-const INITIAL_DEVICES: LinkedDevice[] = [
-  {
-    id: 'dev-1',
-    name: 'Основной телефон',
-    platform: 'Android 15',
-    addedAt: 'Сегодня',
-    isCurrent: true,
-    lastActive: 'Активно',
-  },
-  {
-    id: 'dev-2',
-    name: 'MacBook Air',
-    platform: 'macOS',
-    addedAt: '14 нояб',
-    isCurrent: false,
-    lastActive: '2 ч назад',
-  },
-];
+function detectCurrentDevices(): LinkedDevice[] {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const hasNative = typeof window !== 'undefined' && Boolean(window.PiligrimNative);
+  let name = 'Это устройство';
+  let platform = 'Web';
+  if (hasNative || /Android/i.test(ua)) {
+    name = 'Android-смартфон';
+    platform = 'Android';
+  } else if (/iPhone|iPad/i.test(ua)) {
+    name = 'Apple iOS';
+    platform = 'iOS';
+  } else if (/Mac/i.test(ua)) {
+    name = 'Mac';
+    platform = 'macOS';
+  } else if (/Windows/i.test(ua)) {
+    name = 'ПК';
+    platform = 'Windows';
+  } else if (/Linux/i.test(ua)) {
+    name = 'Linux';
+    platform = 'Linux';
+  }
+  return [
+    {
+      id: 'dev-current',
+      name,
+      platform,
+      addedAt: 'Сейчас',
+      isCurrent: true,
+      lastActive: 'Активно',
+    },
+  ];
+}
 
 const INITIAL_APPS: SplitAppItem[] = [
   { id: 'app-1', name: 'СберБанк Онлайн', packageName: 'ru.sberbankmobile', bypassVpn: true },
@@ -164,14 +178,11 @@ export default function App() {
   const [disclosureOpen, setDisclosureOpen] = useState(false);
 
   const [selectedPlanId, setSelectedPlanId] = useState('plan-400');
-  const [devices, setDevices] = useState<LinkedDevice[]>(INITIAL_DEVICES);
+  const [devices, setDevices] = useState<LinkedDevice[]>(() => detectCurrentDevices());
   const [apps, setApps] = useState<SplitAppItem[]>(INITIAL_APPS);
   const [protocolMode, setProtocolMode] = useState<'Авто' | 'Резерв'>('Авто');
   const [settings, setSettings] = useState<UserSettings>({
-    autoConnect: true,
     killSwitch: true,
-    seamlessRoaming: true,
-    biometricDeviceApproval: true,
   });
 
   const isEn = lang === 'en';
@@ -334,20 +345,6 @@ export default function App() {
   const handleOpenSheet = (tab: 'ambassador' | 'support') => {
     setSheetTab(tab);
     setSheetOpen(true);
-  };
-
-  const handleAddDevice = (name: string, platform: string) => {
-    setDevices((prev) => [
-      ...prev,
-      {
-        id: `dev-${Date.now()}`,
-        name,
-        platform,
-        addedAt: isEn ? 'Just now' : 'Только что',
-        isCurrent: false,
-        lastActive: isEn ? 'Active' : 'Активно',
-      },
-    ]);
   };
 
   const handleRemoveDevice = (id: string) => {
@@ -542,8 +539,8 @@ export default function App() {
                   {connError && connState === 'disconnected' && (
                     <p className="text-xs text-rose-300/95 bg-[#05070B]/70 px-3 py-1 rounded-lg text-center max-w-xs" role="status">
                       {isEn
-                        ? 'Unable to reach channel. Try again in a moment.'
-                        : 'Не удалось установить канал. Повторите попытку.'}
+                        ? `Unable to reach channel (${connError}). Try again.`
+                        : `Не удалось установить канал (${connError}).`}
                     </p>
                   )}
                 </div>
@@ -613,9 +610,7 @@ export default function App() {
               selectedPlanId={selectedPlanId}
               onSelectPlan={setSelectedPlanId}
               devices={devices}
-              onAddDevice={handleAddDevice}
               onRemoveDevice={handleRemoveDevice}
-              biometricRequired={settings.biometricDeviceApproval}
               onOpenAmbassador={() => handleOpenSheet('ambassador')}
             />
           )}

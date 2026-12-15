@@ -47,10 +47,7 @@ export interface SplitAppItem {
 }
 
 export interface UserSettings {
-  autoConnect: boolean;
   killSwitch: boolean;
-  seamlessRoaming: boolean;
-  biometricDeviceApproval: boolean;
 }
 
 export interface SupportMessage {

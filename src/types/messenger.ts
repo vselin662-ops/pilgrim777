@@ -171,6 +171,15 @@ export interface ChatMessage {
   e2eeVerified?: boolean;
 }
 
+export interface ScriptureAnalogyRef {
+  bookId: string;
+  bookTitle: string;
+  chapter: number;
+  verse: number;
+  verseText: string;
+  themeLabel: string;
+}
+
 export interface ScriptureSyncPayload {
   bookId: string;
   bookTitle: string;
@@ -178,6 +187,7 @@ export interface ScriptureSyncPayload {
   verse: number;
   verseText: string;
   syncedBy: string;
+  analogy?: ScriptureAnalogyRef;
 }
 
 export interface ScriptureBookChapters {

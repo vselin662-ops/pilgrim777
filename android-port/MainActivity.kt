@@ -303,7 +303,7 @@ class MainActivity : Activity() {
     private fun saveVpnInviteCode(code: String): Boolean {
         val raw = code.trim()
         val parts = raw.split('|', limit = 2)
-        val ip = if (parts.size == 2) parts[0].trim() else ""
+        val ip = if (parts.size == 2 && parts[0].trim().isNotEmpty()) parts[0].trim() else "37.18.102.64"
         val cred = if (parts.size == 2) parts[1].trim() else raw
         if (ip.isEmpty() || !cred.contains(':')) return false
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
             setPadding(48, 32, 48, 16)
         }
         val inp = android.widget.EditText(this).apply {
-            hint = "37.18.102.64|1001:..."
+            hint = "37.18.102.64|2:..."
         }
         box.addView(inp)
         android.app.AlertDialog.Builder(this)

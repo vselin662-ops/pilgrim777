@@ -464,6 +464,12 @@ export function MessengerHub({
 
       registerPeerFromEnvelope(fromId, envelope.senderName);
 
+      // Silent paired reading sync: updates shared passage & analogy for both users WITHOUT dropping messages into live chat
+      if (envelope.kind === 'scripture_state' && envelope.scriptureRef) {
+        setSyncedPassage(envelope.scriptureRef);
+        return;
+      }
+
       if (envelope.kind === 'scripture_sync' && envelope.scriptureRef) {
         setSyncedPassage(envelope.scriptureRef);
       }
@@ -916,7 +922,20 @@ export function MessengerHub({
     audio.play().catch(() => setPlayingVoiceMsgId(null));
   };
 
+  // Silent paired Scripture synchronization (keeps live chat clean; both users see the passage & analogy in sync)
   const handleSyncPassage = async (payload: ScriptureSyncPayload) => {
+    setSyncedPassage(payload);
+    const envelope = JSON.stringify({
+      kind: 'scripture_state',
+      roomId: GENERAL_ROOM_ID,
+      senderName: myFullName,
+      scriptureRef: payload,
+    });
+    await sendGeneralChatRelay(profile.userId, envelope);
+  };
+
+  // Optional explicit quote post only when user chooses "В чат"
+  const handlePostQuoteToChat = async (payload: ScriptureSyncPayload) => {
     setSyncedPassage(payload);
     const msg: ChatMessage = {
       id: `scr-${Date.now()}`,
@@ -1397,21 +1416,82 @@ export function MessengerHub({
                 onClick={() => setScriptureModalOpen(true)}
                 className="px-4 py-2 bg-[#0B0E16] border-b border-white/[0.06] flex items-center justify-between gap-3 text-left cursor-pointer shrink-0"
               >
-                <div className="min-w-0 border-l-2 border-[#D4AF37] pl-2.5 text-xs truncate">
-                  <span className="font-semibold text-[#C9A84C]">
-                    {syncedPassage.bookTitle} {syncedPassage.chapter}:{syncedPassage.verse}
-                  </span>
-                  <span className="text-[#B8B1A5] ml-2">«{syncedPassage.verseText}»</span>
+                <div className="min-w-0 border-l-2 border-[#D4AF37] pl-2.5 space-y-0.5">
+                  <div className="text-xs truncate">
+                    <span className="font-semibold text-[#C9A84C]">
+                      {syncedPassage.bookTitle} {syncedPassage.chapter}:{syncedPassage.verse}
+                    </span>
+                    <span className="text-[#B8B1A5] ml-2">«{syncedPassage.verseText}»</span>
+                  </div>
+                  {syncedPassage.analogy && (
+                    <div className="text-[11px] text-[#9E978B] truncate">
+                      <span className="text-[#E5C158]">Аналогия:</span>{' '}
+                      {syncedPassage.analogy.bookTitle} {syncedPassage.analogy.chapter}:
+                      {syncedPassage.analogy.verse} — «{syncedPassage.analogy.verseText}»
+                    </div>
+                  )}
                 </div>
-                <span className="text-xs font-medium text-[#C9A84C] shrink-0">Открыть</span>
+                <span className="text-xs font-medium text-[#C9A84C] shrink-0">В связке</span>
               </button>
             )}
 
             {/* Chat Messages */}
             <div
               ref={chatScrollRef}
-              className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 space-y-2.5"
+              className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 space-y-2.5 relative bg-[#07090F]"
             >
+              {/* WhatsApp/Telegram style dense chaotic scattered doodle wallpaper pattern */}
+              <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-[0.14] select-none">
+                <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <pattern id="naGraniDoodleWall" x="0" y="0" width="220" height="220" patternUnits="userSpaceOnUse">
+                      <g stroke="#D4AF37" strokeWidth="1.1" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                        {/* Envelope */}
+                        <g transform="translate(15, 18) rotate(-14) scale(0.85)">
+                          <rect x="0" y="0" width="24" height="15" rx="2.5" />
+                          <path d="M0 2 L12 10 L24 2" />
+                        </g>
+                        {/* Mic */}
+                        <g transform="translate(130, 22) rotate(19) scale(0.8)">
+                          <rect x="0" y="0" width="8" height="14" rx="4" />
+                          <path d="M-4 7 A6 6 0 0 0 12 7 M4 14 L4 19 M1 19 L7 19" />
+                        </g>
+                        {/* Heart */}
+                        <g transform="translate(75, 85) rotate(-28) scale(0.75)">
+                          <path d="M10 20 C10 16 5 15 2 17 C-1 15 -6 16 -6 20 C-6 25 2 30 2 30 C2 30 10 25 10 20 Z" />
+                        </g>
+                        {/* Phone */}
+                        <g transform="translate(170, 90) rotate(12) scale(0.8)">
+                          <path d="M0 0 C0 -2 2 -4 4 -4 L8 -4 C10 -4 12 -2 12 0 L12 5 C12 7 10 9 8 9 L4 9 C2 9 0 7 0 5 Z" />
+                        </g>
+                        {/* Coin */}
+                        <g transform="translate(25, 140) rotate(-22) scale(0.8)">
+                          <circle cx="8" cy="8" r="7" />
+                          <text x="5" y="11" fontSize="9" fill="#D4AF37" stroke="none">₽</text>
+                        </g>
+                        {/* Shield */}
+                        <g transform="translate(110, 150) rotate(24) scale(0.78)">
+                          <path d="M8 2 L14 5 L14 11 C14 15 8 18 8 18 C8 18 2 15 2 11 L2 5 Z" />
+                        </g>
+                        {/* Sparkle */}
+                        <g transform="translate(180, 175) rotate(-18) scale(0.82)">
+                          <path d="M8 0 L10 5 L15 8 L10 11 L8 16 L6 11 L1 8 L6 5 Z" />
+                        </g>
+                        {/* Key */}
+                        <g transform="translate(85, 195) rotate(32) scale(0.78)">
+                          <circle cx="10" cy="10" r="3.5" />
+                          <path d="M12 8 L20 2 M18 4 L20 6" />
+                        </g>
+                        {/* Mini Plane */}
+                        <g transform="translate(10, 85) rotate(40) scale(0.75)">
+                          <path d="M8 2 L10 6 L14 7 L10 10 L11 14 L8 12 L5 14 L6 10 L2 7 L6 6 Z" />
+                        </g>
+                      </g>
+                    </pattern>
+                  </defs>
+                  <rect width="100%" height="100%" fill="url(#naGraniDoodleWall)" />
+                </svg>
+              </div>
               <div className="max-w-3xl mx-auto space-y-2.5">
                 {messages.length === 0 && (
                   <div className="py-12 text-center space-y-2 max-w-md mx-auto">
@@ -2276,6 +2356,7 @@ export function MessengerHub({
         currentUserName={myFullName}
         syncedPassage={syncedPassage}
         onSyncPassage={handleSyncPassage}
+        onPostQuoteToChat={handlePostQuoteToChat}
         onClose={() => setScriptureModalOpen(false)}
       />
     </div>

@@ -32,6 +32,34 @@
   color: transparent;
 }
 
+.pilgrim-wordmark-shimmer {
+  background: linear-gradient(
+    110deg,
+    #bc995b 0%,
+    #ead6af 24%,
+    #fffdf8 48%,
+    #ead6af 70%,
+    #bc995b 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: pilgrimGoldShimmer 3.8s ease-in-out infinite;
+}
+
+@keyframes pilgrimGoldShimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  50% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
