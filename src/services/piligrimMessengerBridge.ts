@@ -24,7 +24,21 @@ declare global {
   }
 }
 
-export const MESSENGER_RELAY_BASE_URL = 'http://37.18.102.64:8095';
+function resolveRelayBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_RELAY_BASE_URL?.trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    const isAndroidAssets = host === 'appassets.androidplatform.net';
+    const isPreviewSandbox = host.endsWith('.run.app') || host.includes('localhost') || host === '127.0.0.1';
+    if (window.location.protocol === 'https:' && !isAndroidAssets && !isPreviewSandbox) {
+      return `${window.location.origin}/relay`;
+    }
+  }
+  return 'http://37.18.102.64:8095';
+}
+
+export const MESSENGER_RELAY_BASE_URL = resolveRelayBaseUrl();
 const LOCAL_USER_ID_KEY = 'piligrim_messenger_crypto_id';
 
 export function isNativeMessengerAvailable(): boolean {

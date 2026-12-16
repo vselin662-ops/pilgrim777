@@ -57,13 +57,55 @@ class Sln1VpnService : VpnService() {
             return -1 to "ERR_PROTECT fd=$f2"
         }
 
-        val res = Sln2Core.nativeConnect(srv, 443, cred)
+        val res = Sln2Core.nativeConnect(srv, 443, cred).trim()
         if (cancelled) return 0 to ""
         if (res == "OK") return 2 to "10.89.0.2"
-        if (res.startsWith("10.")) return 2 to res
+        if (res.startsWith("10.")) return 2 to res.substringBefore('/').trim()
 
         stopCores()
         return -1 to "FAIL: $res"
+    }
+
+    private fun buildTun(
+        vip: String,
+        includeIpv6Sinkhole: Boolean,
+        killSwitch: Boolean,
+        bypassRaw: String
+    ): ParcelFileDescriptor? {
+        val builder = Builder()
+            .setSession("Piligrim")
+            .addAddress(vip, 24)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer("1.1.1.1")
+            .addDnsServer("8.8.8.8")
+            .setMtu(1140)
+
+        if (includeIpv6Sinkhole) {
+            builder.addAddress("fd00::2", 128)
+            builder.addRoute("::", 0)
+        }
+
+        if (!killSwitch) {
+            builder.allowBypass()
+        }
+
+        try {
+            val arr = JSONArray(bypassRaw)
+            for (idx in 0 until arr.length()) {
+                val pkg = arr.optString(idx, "").trim()
+                if (pkg.isNotEmpty()) {
+                    try {
+                        builder.addDisallowedApplication(pkg)
+                    } catch (_: Throwable) {
+                        // App not installed on device — skip safely
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // Ignore malformed package filter
+        }
+
+        return builder.establish()
     }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
@@ -97,6 +139,7 @@ class Sln1VpnService : VpnService() {
         startForeground(1, nf)
 
         Thread {
+            var cleanIp = ""
             try {
                 try { tun?.close() } catch (_: Throwable) {}
                 tun = null
@@ -107,37 +150,16 @@ class Sln1VpnService : VpnService() {
                     return@Thread
                 }
 
-                val builder = Builder()
-                    .setSession("Piligrim")
-                    .addAddress(res, 24)
-                    .addRoute("0.0.0.0", 0)
-                    .addAddress("fd00::2", 128)
-                    .addRoute("::", 0)
-                    .addDnsServer("1.1.1.1")
-                    .addDnsServer("8.8.8.8")
-                    .setMtu(1140)
-
-                if (!killSwitch) {
-                    builder.allowBypass()
-                }
-
-                try {
-                    val arr = JSONArray(bypassRaw)
-                    for (idx in 0 until arr.length()) {
-                        val pkg = arr.optString(idx, "").trim()
-                        if (pkg.isNotEmpty()) {
-                            try {
-                                builder.addDisallowedApplication(pkg)
-                            } catch (_: Throwable) {
-                                // App not installed on device — skip safely
-                            }
-                        }
-                    }
+                cleanIp = res.trim().substringBefore('/')
+                var pfd = try {
+                    buildTun(cleanIp, includeIpv6Sinkhole = true, killSwitch, bypassRaw)
                 } catch (_: Throwable) {
-                    // Ignore malformed package filter
+                    null
+                }
+                if (pfd == null) {
+                    pfd = buildTun(cleanIp, includeIpv6Sinkhole = false, killSwitch, bypassRaw)
                 }
 
-                val pfd = builder.establish()
                 if (pfd != null) {
                     tun = pfd
                     if (pr == 2) {
@@ -145,12 +167,15 @@ class Sln1VpnService : VpnService() {
                     } else {
                         Sln1Core.nativeStartTunnel(pfd.fd)
                     }
-                    status = "CONNECTED ($res) · SLN-$pr"
+                    status = "CONNECTED ($cleanIp) · SLN-$pr"
                 } else {
                     cleanup("ERR_TUN_NULL")
                 }
             } catch (e: Throwable) {
-                if (!cancelled) cleanup("ERR: ${e.message ?: e.javaClass.simpleName}")
+                if (!cancelled) {
+                    val msg = e.message ?: e.javaClass.simpleName
+                    cleanup("ERR: $msg${if (cleanIp.isNotEmpty()) " ($cleanIp)" else ""}")
+                }
             } finally {
                 busy = false
             }

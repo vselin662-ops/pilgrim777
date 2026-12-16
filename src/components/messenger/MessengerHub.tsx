@@ -195,7 +195,7 @@ async function prepareMediaAttachment(file: File): Promise<{
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/webp', 0.68));
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
       };
       img.onerror = () => resolve(dataUrl);
       img.src = dataUrl;
@@ -867,7 +867,15 @@ export function MessengerHub({
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           voiceStreamRef.current = stream;
-          const recorder = new MediaRecorder(stream);
+          const preferredMime =
+            typeof MediaRecorder.isTypeSupported === 'function'
+              ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((m) =>
+                  MediaRecorder.isTypeSupported(m)
+                ) ?? ''
+              : '';
+          const recorder = preferredMime
+            ? new MediaRecorder(stream, { mimeType: preferredMime })
+            : new MediaRecorder(stream);
           mediaRecorderRef.current = recorder;
           recorder.ondataavailable = (ev) => {
             if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
@@ -875,7 +883,8 @@ export function MessengerHub({
           recorder.onstop = () => {
             for (const t of stream.getTracks()) t.stop();
             voiceStreamRef.current = null;
-            const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+            const outMime = recorder.mimeType || preferredMime || 'audio/mp4';
+            const blob = new Blob(voiceChunksRef.current, { type: outMime });
             const reader = new FileReader();
             reader.onload = () => {
               const url = typeof reader.result === 'string' ? reader.result : undefined;
@@ -886,7 +895,7 @@ export function MessengerHub({
             };
             reader.readAsDataURL(blob);
           };
-          recorder.start();
+          recorder.start(250);
         } catch {
           // Graceful timer-only fallback if mic permission blocked in preview
           mediaRecorderRef.current = null;
@@ -2146,7 +2155,7 @@ export function MessengerHub({
         {/* Mobile Clean 4-Tab Navigation Bar */}
         <nav
           aria-label="Разделы НА ГРАНИ"
-          className="lg:hidden h-14 bg-[#0B0E15] border-t border-white/[0.07] grid grid-cols-4 items-center px-1 shrink-0"
+          className="lg:hidden min-h-14 pb-[env(safe-area-inset-bottom)] bg-[#0B0E15] border-t border-white/[0.07] grid grid-cols-4 items-center px-1 shrink-0"
         >
           <button
             type="button"

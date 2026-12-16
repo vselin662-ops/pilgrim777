@@ -676,12 +676,22 @@ export function StreamStageModal({
     }
 
     try {
-      const rec = new MediaRecorder(active);
+      const preferredMime =
+        typeof MediaRecorder.isTypeSupported === 'function'
+          ? ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) =>
+              MediaRecorder.isTypeSupported(m)
+            ) ?? ''
+          : '';
+      const rec = preferredMime
+        ? new MediaRecorder(active, { mimeType: preferredMime })
+        : new MediaRecorder(active);
       rec.ondataavailable = (ev) => {
         if (ev.data.size > 0) dvrChunksRef.current.push(ev.data);
       };
       rec.onstop = () => {
-        const blob = new Blob(dvrChunksRef.current, { type: rec.mimeType || 'video/webm' });
+        const blob = new Blob(dvrChunksRef.current, {
+          type: rec.mimeType || preferredMime || 'video/mp4',
+        });
         const url = URL.createObjectURL(blob);
         setDvrDownloadUrl(url);
       };

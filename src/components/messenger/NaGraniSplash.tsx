@@ -289,6 +289,27 @@ function buildDenseMorphCloud(): { icons: MorphIconParticle[]; sparks: MicroSpar
   return { icons, sparks };
 }
 
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+) {
+  const r = Math.min(radius, Math.abs(w) / 2, Math.abs(h) / 2);
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 function drawDoodleIcon(
   ctx: CanvasRenderingContext2D,
   kind: DoodleKind,
@@ -311,7 +332,7 @@ function drawDoodleIcon(
       const w = size * 0.96;
       const h = size * 0.68;
       ctx.beginPath();
-      ctx.roundRect(-w / 2, -h / 2, w, h, size * 0.12);
+      traceRoundedRect(ctx, -w / 2, -h / 2, w, h, size * 0.12);
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(-w * 0.45, -h * 0.36);
@@ -327,7 +348,7 @@ function drawDoodleIcon(
       const mw = size * 0.34;
       const mh = size * 0.5;
       ctx.beginPath();
-      ctx.roundRect(-mw / 2, -r * 0.88, mw, mh, mw / 2);
+      traceRoundedRect(ctx, -mw / 2, -r * 0.88, mw, mh, mw / 2);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(0, -r * 0.12, size * 0.3, 0, Math.PI, false);
@@ -398,7 +419,7 @@ function drawDoodleIcon(
       const cw = size * 0.98;
       const ch = size * 0.64;
       ctx.beginPath();
-      ctx.roundRect(-cw / 2, -ch / 2, cw, ch, size * 0.13);
+      traceRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.13);
       ctx.stroke();
       break;
     }
@@ -406,7 +427,7 @@ function drawDoodleIcon(
       const bw = size * 0.92;
       const bh = size * 0.66;
       ctx.beginPath();
-      ctx.roundRect(-bw / 2, -bh / 2 - r * 0.08, bw, bh, size * 0.18);
+      traceRoundedRect(ctx, -bw / 2, -bh / 2 - r * 0.08, bw, bh, size * 0.18);
       ctx.stroke();
       break;
     }
@@ -446,7 +467,7 @@ function drawDoodleIcon(
       const lw = size * 0.74;
       const lh = size * 0.52;
       ctx.beginPath();
-      ctx.roundRect(-lw / 2, -r * 0.06, lw, lh, size * 0.1);
+      traceRoundedRect(ctx, -lw / 2, -r * 0.06, lw, lh, size * 0.1);
       ctx.stroke();
       break;
     }

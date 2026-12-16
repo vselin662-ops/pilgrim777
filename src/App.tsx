@@ -385,7 +385,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#05070B] text-[#F4EFE6] flex flex-col lg:flex-row relative">
+    <div className="min-h-dvh bg-[#05070B] text-[#F4EFE6] flex flex-col lg:flex-row relative">
       {/* Full-screen Scripture illustration emerging across center & edges after dove disappears */}
       <PilgrimBackdrop connState={connState} backdropSrc={currentVerse.image} />
 
@@ -500,7 +500,7 @@ export default function App() {
           } mx-auto`}
         >
           {activeTab === 'tunnel' && (
-            <div className="min-h-[calc(100vh-8.5rem)] lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center gap-4 pb-[6.75rem] lg:pb-20">
+            <div className="min-h-[calc(100dvh-8.5rem)] lg:min-h-[calc(100dvh-4rem)] flex flex-col justify-between items-center gap-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-20">
               {/* Luxury Editorial Masthead — Pilgrim & Дорогу осилит идущий */}
               <header className="w-full text-center pt-1 sm:pt-3 space-y-2.5 [text-shadow:0_2px_14px_rgba(0,0,0,0.92)]">
                 <h1 className="font-luxury text-4xl sm:text-5xl font-semibold tracking-[0.34em] pl-[0.34em] pilgrim-wordmark uppercase">
@@ -681,7 +681,7 @@ export default function App() {
           {/* 4-Tab Bottom Navigation Dock — spinning golden hexagon docks into "Туннель" when active */}
           <nav
             aria-label={isEn ? 'Bottom navigation' : 'Нижняя навигация'}
-            className="h-14 bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-4 items-center px-1.5"
+            className="min-h-14 pb-[env(safe-area-inset-bottom)] bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-4 items-center px-1.5"
           >
             {navItems.map((item) => {
               const Icon = item.icon;

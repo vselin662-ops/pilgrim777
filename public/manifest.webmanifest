@@ -1,0 +1,24 @@
+{
+  "name": "Pilgrim · НА ГРАНИ",
+  "short_name": "Pilgrim",
+  "description": "Pilgrim и мессенджер НА ГРАНИ — защищённая связь, видеовстречи и Синодальная Библия.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05070B",
+  "theme_color": "#05070B",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

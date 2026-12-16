@@ -86,16 +86,22 @@ function StreamMediaView({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const hasLiveVideo = Boolean(
+    stream && stream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled)
+  );
+
   useEffect(() => {
     const v = videoRef.current;
-    if (v && v.srcObject !== stream) {
-      v.srcObject = stream;
+    if (v && stream) {
+      if (v.srcObject !== stream) v.srcObject = stream;
+      v.play().catch(() => {});
     }
     const a = audioRef.current;
-    if (a && !muted && a.srcObject !== stream) {
-      a.srcObject = stream;
+    if (a && !muted && stream) {
+      if (a.srcObject !== stream) a.srcObject = stream;
+      a.play().catch(() => {});
     }
-  }, [stream, muted]);
+  }, [stream, muted, hasLiveVideo]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -103,13 +109,16 @@ function StreamMediaView({
     }
   }, [muted, speakerMuted]);
 
-  const hasLiveVideo = Boolean(
-    stream && stream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled)
-  );
-
   return (
     <>
-      {!muted && <audio ref={audioRef} autoPlay playsInline className="hidden" />}
+      {!muted && (
+        <audio
+          ref={audioRef}
+          autoPlay
+          playsInline
+          className="w-px h-px opacity-0 pointer-events-none absolute"
+        />
+      )}
       {hasLiveVideo && (
         <video
           ref={videoRef}
