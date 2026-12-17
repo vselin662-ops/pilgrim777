@@ -17,6 +17,7 @@ add_library(sln3_proto STATIC
 )
 
 target_include_directories(sln3_proto PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_target_properties(sln3_proto PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(sln3_proto PRIVATE -Wall -Wextra -Wpedantic)
 
 find_package(Threads REQUIRED)

@@ -72,7 +72,7 @@ cp "$UI_DIR/android-port/MainActivity.kt" "$KT_DIR/MainActivity.kt"
 cp "$UI_DIR/android-port/Sln1VpnService.kt" "$KT_DIR/Sln1VpnService.kt"
 cp "$UI_DIR/android-port/Sln3Core.kt" "$KT_DIR/Sln3Core.kt"
 if [ -f "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" ]; then
-  bash "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" "$APP_DIR" || true
+  bash "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" "$APP_DIR"
 fi
 
 if [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then

@@ -5,7 +5,7 @@
 #include <cstring>
 #include <fstream>
 
-#ifdef __linux__
+#if defined(__linux__) && (!defined(__ANDROID__) || __ANDROID_API__ >= 28)
 #include <sys/random.h>
 #endif
 
@@ -445,7 +445,7 @@ bool ct_equal(std::span<const uint8_t> a, std::span<const uint8_t> b) noexcept {
 }
 
 bool random_bytes(std::span<uint8_t> out) noexcept {
-#ifdef __linux__
+#if defined(__linux__) && (!defined(__ANDROID__) || __ANDROID_API__ >= 28)
   std::size_t off = 0;
   while (off < out.size()) {
     const ssize_t r = ::getrandom(out.data() + off, out.size() - off, 0);

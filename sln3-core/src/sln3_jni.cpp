@@ -9,6 +9,8 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <span>
+#include <string>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>

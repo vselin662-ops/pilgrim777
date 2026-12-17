@@ -28,6 +28,7 @@ for ABI in arm64-v8a armeabi-v7a x86_64; do
     -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$ABI" \
     -DANDROID_PLATFORM=android-26 \
+    -DANDROID_STL=c++_static \
     -DCMAKE_BUILD_TYPE=Release \
     -DSLN3_BUILD_SERVER=OFF \
     -DSLN3_BUILD_TESTS=OFF \
