@@ -9,6 +9,12 @@
 #include <string>
 #include <vector>
 
+#ifdef SLN3_WITH_PC_TESTS
+#include "sln3/pc_launcher.hpp"
+#include <filesystem>
+#include <fstream>
+#endif
+
 namespace {
 
 std::vector<uint8_t> hex_bytes(const std::string& h) {
@@ -207,12 +213,104 @@ void test_full_protocol_roaming_and_decoy() {
   assert(cli_in.payload == reply_ip);
 }
 
+#ifdef SLN3_WITH_PC_TESTS
+std::vector<uint8_t> make_ustar_entry(const std::string& name, const std::string& content) {
+  std::vector<uint8_t> blk(512, 0);
+  std::memcpy(blk.data(), name.data(), std::min<std::size_t>(name.size(), 99));
+  std::memcpy(blk.data() + 100, "0000644", 7);
+  std::snprintf(reinterpret_cast<char*>(blk.data() + 124), 12, "%011lo",
+                static_cast<unsigned long>(content.size()));
+  blk[156] = '0';
+  std::memcpy(blk.data() + 257, "ustar", 5);
+  std::memcpy(blk.data() + 263, "00", 2);
+  std::memset(blk.data() + 148, ' ', 8);
+  unsigned long sum = 0;
+  for (uint8_t b : blk) sum += b;
+  std::snprintf(reinterpret_cast<char*>(blk.data() + 148), 8, "%06lo", sum);
+  blk[155] = ' ';
+
+  blk.insert(blk.end(), content.begin(), content.end());
+  const std::size_t pad = (512 - (content.size() % 512)) % 512;
+  blk.insert(blk.end(), pad, 0);
+  return blk;
+}
+
+void test_pc_downloader_and_server() {
+  namespace fs = std::filesystem;
+  assert(sln3::pc::init_sockets());
+
+  const auto u = sln3::pc::parse_http_url("http://37.18.102.64:80/dl/piligrim-web.tar");
+  assert(u.valid && u.host == "37.18.102.64" && u.port == 80 && u.path == "/dl/piligrim-web.tar");
+
+  const fs::path root("/tmp/piligrim_pc_test");
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  fs::create_directories(root, ec);
+
+  // Path traversal guard
+  assert(!sln3::pc::sanitize_rel_path(root, "/../../etc/passwd").has_value());
+  assert(sln3::pc::sanitize_rel_path(root, "/assets/app.js").has_value());
+
+  // Build valid USTAR archive in temp dir -> unpack -> serve via DesktopServer -> download via http_download_file + SHA256 verify!
+  const std::string html = "<html><head></head><body>PILIGRIM PC</body></html>";
+  auto tar_bytes = make_ustar_entry("index.html", html);
+  tar_bytes.resize(tar_bytes.size() + 1024, 0);
+
+  const fs::path tar_path = root / "bundle.tar";
+  {
+    std::ofstream out(tar_path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(tar_bytes.data()), static_cast<std::streamsize>(tar_bytes.size()));
+  }
+
+  const fs::path www_dir = root / "www";
+  std::string err;
+  assert(sln3::pc::unpack_web_bundle(tar_path, www_dir, err));
+  assert(fs::exists(www_dir / "index.html"));
+
+  sln3::pc::PcConfig cfg;
+  cfg.data_dir = root;
+  cfg.server_host = "127.0.0.1";
+  cfg.cred = "2:" + std::string(64, 'a');
+  const fs::path cfg_path = root / "config.ini";
+  assert(sln3::pc::save_config(cfg_path, cfg));
+  const auto loaded = sln3::pc::load_config(cfg_path);
+  assert(loaded.cred == cfg.cred && loaded.server_host == "127.0.0.1");
+
+  sln3::pc::TunnelController tunnel(loaded);
+  assert(tunnel.is_sln3_ready());
+
+  sln3::pc::DesktopServer srv(www_dir, cfg_path, tunnel);
+  uint16_t bound = 0;
+  assert(srv.start(18777, bound));
+
+  // Verify `/native/status` endpoint
+  const auto st = sln3::pc::http_request("127.0.0.1", bound, "GET", "/native/status");
+  assert(st.status_code == 200);
+  assert(st.body.find("\"sln3Ready\":true") != std::string::npos);
+
+  // Verify `http_download_file` downloads & SHA-256 checks `tar_path` placed inside `www_dir`
+  fs::copy_file(tar_path, www_dir / "piligrim-web.tar", fs::copy_options::overwrite_existing);
+  const std::string want_sha = sln3::pc::file_sha256_hex(tar_path);
+  const fs::path dl_dest = root / "downloaded.tar";
+  const auto dl_res = sln3::pc::http_download_file(
+      "http://127.0.0.1:" + std::to_string(bound) + "/piligrim-web.tar", dl_dest, want_sha);
+  assert(dl_res.ok && dl_res.sha256_hex == want_sha);
+
+  srv.stop();
+  fs::remove_all(root, ec);
+  sln3::pc::cleanup_sockets();
+}
+#endif
+
 }  // namespace
 
 int main() {
   test_rfc_vectors();
   test_anti_replay_and_framing();
   test_full_protocol_roaming_and_decoy();
-  std::cout << "SLN-3 v3 ALL RFC + PROTOCOL + ROAMING + DECOY TESTS PASSED\n";
+#ifdef SLN3_WITH_PC_TESTS
+  test_pc_downloader_and_server();
+#endif
+  std::cout << "SLN-3 v3 ALL RFC + PROTOCOL + ROAMING + DECOY + PC DOWNLOADER TESTS PASSED\n";
   return 0;
 }

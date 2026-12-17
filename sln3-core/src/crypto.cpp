@@ -5,6 +5,14 @@
 #include <cstring>
 #include <fstream>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <bcrypt.h>
+#endif
+
 #if defined(__linux__) && (!defined(__ANDROID__) || __ANDROID_API__ >= 28)
 #include <sys/random.h>
 #endif
@@ -445,6 +453,11 @@ bool ct_equal(std::span<const uint8_t> a, std::span<const uint8_t> b) noexcept {
 }
 
 bool random_bytes(std::span<uint8_t> out) noexcept {
+#ifdef _WIN32
+  if (out.empty()) return true;
+  return BCryptGenRandom(nullptr, out.data(), static_cast<ULONG>(out.size()),
+                         BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#else
 #if defined(__linux__) && (!defined(__ANDROID__) || __ANDROID_API__ >= 28)
   std::size_t off = 0;
   while (off < out.size()) {
@@ -461,6 +474,7 @@ bool random_bytes(std::span<uint8_t> out) noexcept {
   if (!urandom) return false;
   urandom.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(out.size()));
   return urandom.good();
+#endif
 }
 
 Bytes32 sha256(std::span<const uint8_t> data) noexcept {
