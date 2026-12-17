@@ -64,12 +64,16 @@ open(path, "w", encoding="utf-8").write(txt)
 PYEOF
 fi
 
-echo "[4/6] Backing up & updating MainActivity.kt and Sln1VpnService.kt..."
+echo "[4/6] Backing up & updating MainActivity.kt, Sln1VpnService.kt, Sln3Core.kt & libsln3.so..."
 KT_DIR="$APP_DIR/app/src/main/java/com/piligrim/vpn"
 cp "$KT_DIR/MainActivity.kt" "$KT_DIR/MainActivity.kt.bak.$TS"
 cp "$KT_DIR/Sln1VpnService.kt" "$KT_DIR/Sln1VpnService.kt.bak.$TS"
 cp "$UI_DIR/android-port/MainActivity.kt" "$KT_DIR/MainActivity.kt"
 cp "$UI_DIR/android-port/Sln1VpnService.kt" "$KT_DIR/Sln1VpnService.kt"
+cp "$UI_DIR/android-port/Sln3Core.kt" "$KT_DIR/Sln3Core.kt"
+if [ -f "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" ]; then
+  bash "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" "$APP_DIR" || true
+fi
 
 if [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then
   echo "[5/6] Updating /opt/sln3_messenger/server.py (with backup & syntax check)..."

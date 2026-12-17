@@ -7,7 +7,7 @@ from aiohttp import web
 
 DB = "/opt/sln3_messenger/relay.db"
 MEDIA = "/opt/sln3_messenger/media_tmp"
-MAX_BLOB_LEN = 65536
+MAX_BLOB_LEN = 262144
 MAX_QUEUE_PER_UID = 500
 MAX_MEDIA_BYTES = 25 * 1024 * 1024
 MEDIA_TTL_SEC = 24 * 3600
@@ -467,9 +467,39 @@ async def match_contacts(req):
     )
 
 
+def safe_media_mime(raw_mime: str) -> str:
+    cleaned = (raw_mime or "").strip().lower().split(";")[0]
+    if (
+        cleaned.startswith("audio/")
+        or cleaned.startswith("video/")
+        or cleaned.startswith("image/")
+        or cleaned in ("application/pdf", "application/zip")
+    ):
+        return cleaned
+    return "application/octet-stream"
+
+
+async def ice_config(req):
+    servers = [
+        {"urls": "stun:stun.l.google.com:19302"},
+        {"urls": "stun:stun1.l.google.com:19302"},
+    ]
+    turn_urls = [u.strip() for u in os.environ.get("TURN_URLS", "").split(",") if u.strip()]
+    if turn_urls:
+        entry = {"urls": turn_urls[0] if len(turn_urls) == 1 else turn_urls}
+        if os.environ.get("TURN_USER"):
+            entry["username"] = os.environ["TURN_USER"]
+        if os.environ.get("TURN_PASS"):
+            entry["credential"] = os.environ["TURN_PASS"]
+        servers.append(entry)
+    return web.json_response({"ok": True, "iceServers": servers})
+
+
 async def up_media(req):
     sweep_expired_media()
     data = await req.read()
+    if not data:
+        return web.json_response({"ok": False, "error": "empty_media"}, status=400)
     if len(data) > MAX_MEDIA_BYTES:
         return web.json_response({"ok": False, "error": "media_too_large"}, status=413)
     fid = uuid.uuid4().hex
@@ -485,17 +515,21 @@ async def dl_media(req):
     p = f"{MEDIA}/{fid}.bin"
     if not os.path.exists(p):
         return web.Response(status=404)
+    mime = safe_media_mime(req.query.get("mime", ""))
+    raw_name = re.sub(r'[\r\n"\\/]+', "_", req.query.get("name", "")).strip()[:120]
+    headers = {"Cache-Control": "public, max-age=3600"}
+    if raw_name:
+        headers["Content-Disposition"] = f'inline; filename="{raw_name}"'
+    if mime == "application/octet-stream":
+        return web.FileResponse(p, headers=headers)
     with open(p, "rb") as fh:
         data = fh.read()
-    try:
-        os.remove(p)
-    except OSError:
-        pass
-    return web.Response(body=data, content_type="application/octet-stream")
+    return web.Response(body=data, content_type=mime, headers=headers)
 
 
 app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares=[cors_middleware])
 app.router.add_get("/health", health)
+app.router.add_get("/ice", ice_config)
 app.router.add_post("/send", send_msg)
 app.router.add_get("/poll", poll_msg)
 app.router.add_post("/general", post_general)

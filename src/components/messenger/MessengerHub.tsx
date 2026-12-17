@@ -23,6 +23,7 @@ import {
   PhoneOutgoing,
   PhoneOff,
   Play,
+  Plus,
   Radio,
   Search,
   Send,
@@ -42,6 +43,8 @@ import {
 } from '../../services/piligrimCallEngine';
 import {
   buildGuestCallInviteUrl,
+  checkRelayHealth,
+  dispatchEncryptedMessage,
   fetchRelayMembers,
   hashPhoneClientSide,
   maskPhoneDisplay,
@@ -50,12 +53,14 @@ import {
   normalizePhoneDigits,
   parseIncomingBridgeText,
   parseVCardEntries,
-  pollGeneralChatRelay,
-  pollRelayMessages,
+  pollGeneralChatRelayWithStatus,
+  pollRelayMessagesWithStatus,
   resolveMyCryptoId,
+  resolveRelayMediaUrl,
   sendGeneralChatRelay,
   subscribeLocalChatEnvelopes,
   syncRelayProfile,
+  uploadRelayMedia,
 } from '../../services/piligrimMessengerBridge';
 import {
   dispatchExternalStreamSignal,
@@ -90,6 +95,15 @@ const PROFILE_STORAGE_KEY = 'piligrim_believer_profile_v6';
 const CHAT_STORAGE_KEY = 'piligrim_general_chat_state_v6';
 const GENERAL_ROOM_ID = 'piligrim-general';
 const GENERAL_MEETING_ID = 'NGR-MAIN';
+const DM_ROOM_PREFIX = 'dm:';
+
+function dmRoomIdFor(peerId: string): string {
+  return `${DM_ROOM_PREFIX}${peerId}`;
+}
+
+function peerIdFromRoom(roomId: string): string | null {
+  return roomId.startsWith(DM_ROOM_PREFIX) ? roomId.slice(DM_ROOM_PREFIX.length) : null;
+}
 
 type MessengerSection = 'chat' | 'calls' | 'streams' | 'card';
 
@@ -162,8 +176,10 @@ async function prepareMediaAttachment(file: File): Promise<{
   thumbnailDataUrl?: string;
   objectUrl?: string;
   sizeLabel: string;
+  mimeType: string;
 }> {
   const sizeLabel = formatFileSize(file.size);
+  const mimeType = file.type || 'application/octet-stream';
   const mediaType: 'photo' | 'video' | 'audio' | 'file' = file.type.startsWith('image/')
     ? 'photo'
     : file.type.startsWith('video/')
@@ -179,13 +195,13 @@ async function prepareMediaAttachment(file: File): Promise<{
       reader.onerror = () => resolve(undefined);
       reader.readAsDataURL(file);
     });
-    if (!dataUrl) return { mediaType, sizeLabel };
+    if (!dataUrl) return { mediaType, sizeLabel, mimeType };
 
     const compressed = await new Promise<string | undefined>((resolve) => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const maxSide = 400;
+        const maxSide = 480;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         canvas.width = Math.max(64, Math.round(img.width * scale));
         canvas.height = Math.max(64, Math.round(img.height * scale));
@@ -200,11 +216,11 @@ async function prepareMediaAttachment(file: File): Promise<{
       img.onerror = () => resolve(dataUrl);
       img.src = dataUrl;
     });
-    return { mediaType, thumbnailDataUrl: compressed, sizeLabel };
+    return { mediaType, thumbnailDataUrl: compressed, sizeLabel, mimeType };
   }
 
   const objectUrl = typeof URL !== 'undefined' ? URL.createObjectURL(file) : undefined;
-  return { mediaType, objectUrl, sizeLabel };
+  return { mediaType, objectUrl, sizeLabel, mimeType };
 }
 
 export function MessengerHub({
@@ -235,6 +251,14 @@ export function MessengerHub({
 
   const [splashDone, setSplashDone] = useState(false);
   const [section, setSection] = useState<MessengerSection>('chat');
+  const [activeRoomId, setActiveRoomId] = useState<string>(GENERAL_ROOM_ID);
+  const [dmRoomIds, setDmRoomIds] = useState<string[]>([]);
+  const [unreadByRoom, setUnreadByRoom] = useState<Record<string, number>>({});
+  const [relayOnline, setRelayOnline] = useState<boolean | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [newDmModalOpen, setNewDmModalOpen] = useState(false);
+  const [newDmQuery, setNewDmQuery] = useState('');
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [recentPeers, setRecentPeers] = useState<MessengerMember[]>([]);
   const [callHistory, setCallHistory] = useState<CallLogEntry[]>([]);
@@ -246,7 +270,7 @@ export function MessengerHub({
   const [scriptureModalOpen, setScriptureModalOpen] = useState(false);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
 
-  // Voice recording (real MediaRecorder with graceful fallback)
+  // Voice recording (real MediaRecorder with microphone permission error handling)
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
   const [playingVoiceMsgId, setPlayingVoiceMsgId] = useState<string | null>(null);
@@ -286,11 +310,13 @@ export function MessengerHub({
           messages?: ChatMessage[];
           callHistory?: CallLogEntry[];
           recentPeers?: MessengerMember[];
+          dmRoomIds?: string[];
           lastGeneralId?: number;
         };
         if (Array.isArray(parsed.messages)) setMessages(parsed.messages);
         if (Array.isArray(parsed.callHistory)) setCallHistory(parsed.callHistory);
         if (Array.isArray(parsed.recentPeers)) setRecentPeers(parsed.recentPeers);
+        if (Array.isArray(parsed.dmRoomIds)) setDmRoomIds(parsed.dmRoomIds);
         if (typeof parsed.lastGeneralId === 'number') {
           lastGeneralIdRef.current = parsed.lastGeneralId;
         }
@@ -311,7 +337,7 @@ export function MessengerHub({
 
   useEffect(() => {
     try {
-      const sanitizedMessages = messages.slice(-200).map((m) =>
+      const sanitizedMessages = messages.slice(-300).map((m) =>
         m.media?.objectUrl
           ? { ...m, media: { ...m.media, objectUrl: undefined } }
           : m
@@ -321,24 +347,41 @@ export function MessengerHub({
         JSON.stringify({
           messages: sanitizedMessages,
           callHistory: callHistory.slice(0, 40),
-          recentPeers: recentPeers.slice(0, 50),
+          recentPeers: recentPeers.slice(0, 80),
+          dmRoomIds: dmRoomIds.slice(0, 40),
           lastGeneralId: lastGeneralIdRef.current,
         })
       );
     } catch {
       // ignore
     }
-  }, [callHistory, messages, recentPeers]);
+  }, [callHistory, dmRoomIds, messages, recentPeers]);
 
   useEffect(() => {
-    onUnreadCountChange?.(0);
-  }, [onUnreadCountChange]);
+    if (section === 'chat') {
+      setUnreadByRoom((prev) => {
+        if (!prev[activeRoomId]) return prev;
+        const copy = { ...prev };
+        delete copy[activeRoomId];
+        return copy;
+      });
+    }
+  }, [activeRoomId, section]);
+
+  const totalUnreadCount = useMemo(
+    () => Object.values(unreadByRoom).reduce((acc, n) => acc + n, 0),
+    [unreadByRoom]
+  );
+
+  useEffect(() => {
+    onUnreadCountChange?.(totalUnreadCount);
+  }, [onUnreadCountChange, totalUnreadCount]);
 
   useEffect(() => {
     if (chatScrollRef.current && section === 'chat') {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
-  }, [messages, section]);
+  }, [activeRoomId, messages, section]);
 
   useEffect(() => {
     if (!isRecordingVoice) return;
@@ -367,7 +410,7 @@ export function MessengerHub({
           firstName: parts[0] || userId,
           lastName: parts.slice(1).join(' '),
           ministryId: 'parishioner',
-          churchName: 'Общий чат',
+          churchName: 'НА ГРАНИ',
           city: 'Онлайн',
           online: true,
           trustStatus: 'ACTIVE',
@@ -384,12 +427,31 @@ export function MessengerHub({
     [myCryptoId]
   );
 
-  // Sync directory members when relay supports /members
+  const openDirectChat = useCallback((peerId: string, peerName?: string) => {
+    if (!peerId || peerId === myCryptoId) return;
+    if (peerName) registerPeerFromEnvelope(peerId, peerName);
+    const roomId = dmRoomIdFor(peerId);
+    setDmRoomIds((prev) => (prev.includes(roomId) ? prev : [roomId, ...prev]));
+    setActiveRoomId(roomId);
+    setSection('chat');
+    setNewDmModalOpen(false);
+    setNewDmQuery('');
+  }, [myCryptoId, registerPeerFromEnvelope]);
+
+  // Sync own profile on startup & refresh directory members periodically
   useEffect(() => {
     if (!profile) return;
     let active = true;
-    void fetchRelayMembers().then((remote) => {
-      if (!active || !remote) return;
+
+    const refreshDirectory = async () => {
+      const [health, remote] = await Promise.all([
+        checkRelayHealth(),
+        fetchRelayMembers(),
+      ]);
+      if (!active) return;
+      if (health.ok) setRelayOnline(true);
+      if (!remote) return;
+      setRelayOnline(true);
       const others = remote.filter((m) => m.userId !== profile.userId);
       if (others.length === 0) return;
       setRecentPeers((prev) => {
@@ -397,9 +459,17 @@ export function MessengerHub({
         for (const m of others) byId.set(m.userId, { ...byId.get(m.userId), ...m });
         return Array.from(byId.values());
       });
-    });
+    };
+
+    void syncRelayProfile(profile);
+    void refreshDirectory();
+    const timer = window.setInterval(() => {
+      void refreshDirectory();
+    }, 20_000);
+
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, [profile]);
 
@@ -416,6 +486,10 @@ export function MessengerHub({
             fromName: sig.fromName || sig.fromId,
             isVideo: Boolean(sig.isVideo),
           });
+        } else if (sig.meetingId !== activeMeeting.meetingId) {
+          setNoticeBanner(
+            `${sig.fromName || sig.fromId} зовёт вас на звонок (${sig.meetingId}).`
+          );
         }
         return;
       }
@@ -447,7 +521,7 @@ export function MessengerHub({
   }, []);
 
   const ingestIncomingPayload = useCallback(
-    (fromId: string, rawText: string, explicitId?: string) => {
+    (fromId: string, rawText: string, explicitId?: string, sourceKind: 'direct' | 'general' | 'local' = 'general') => {
       if (!profile) return;
       if (fromId === profile.userId) return;
 
@@ -464,7 +538,7 @@ export function MessengerHub({
 
       registerPeerFromEnvelope(fromId, envelope.senderName);
 
-      // Silent paired reading sync: updates shared passage & analogy for both users WITHOUT dropping messages into live chat
+      // Silent paired reading sync: updates shared passage & analogy without dropping messages into chat
       if (envelope.kind === 'scripture_state' && envelope.scriptureRef) {
         setSyncedPassage(envelope.scriptureRef);
         return;
@@ -474,10 +548,24 @@ export function MessengerHub({
         setSyncedPassage(envelope.scriptureRef);
       }
 
-      const msgId = explicitId ?? `in-${fromId}-${rawText.slice(0, 24)}-${nowTimeLabel()}`;
+      const isDirectMessage =
+        sourceKind === 'direct' ||
+        envelope.chatScope === 'dm' ||
+        (typeof envelope.roomId === 'string' && envelope.roomId.startsWith(DM_ROOM_PREFIX));
+
+      const targetRoomId = isDirectMessage ? dmRoomIdFor(fromId) : GENERAL_ROOM_ID;
+      if (isDirectMessage) {
+        setDmRoomIds((prev) => (prev.includes(targetRoomId) ? prev : [targetRoomId, ...prev]));
+      }
+
+      const msgId =
+        (typeof envelope.msgId === 'string' && envelope.msgId.trim()) ||
+        explicitId ||
+        `in-${fromId}-${targetRoomId}-${rawText.slice(0, 32)}`;
+
       const incomingMsg: ChatMessage = {
         id: msgId,
-        roomId: GENERAL_ROOM_ID,
+        roomId: targetRoomId,
         senderId: fromId,
         senderName: envelope.senderName ?? fromId,
         kind:
@@ -495,76 +583,93 @@ export function MessengerHub({
         scriptureRef: envelope.scriptureRef,
         voiceDurationSec: envelope.voiceDurationSec,
         voiceAudioDataUrl: envelope.voiceAudioDataUrl,
+        voiceMediaFileId: envelope.voiceMediaFileId,
+        voiceMimeType: envelope.voiceMimeType,
         media: envelope.media,
         timestamp: nowTimeLabel(),
         e2eeVerified: true,
       };
 
+      let addedNew = false;
       setMessages((prev) => {
         if (prev.some((m) => m.id === incomingMsg.id)) return prev;
+        addedNew = true;
         return [...prev, incomingMsg];
       });
+
+      if (addedNew && (section !== 'chat' || activeRoomId !== targetRoomId)) {
+        setUnreadByRoom((prev) => ({
+          ...prev,
+          [targetRoomId]: (prev[targetRoomId] ?? 0) + 1,
+        }));
+      }
     },
-    [handleRtcSignal, profile, registerPeerFromEnvelope]
+    [activeRoomId, handleRtcSignal, handleStreamDirectorySignal, profile, registerPeerFromEnvelope, section]
   );
 
-  // Unified listener: Native bridge + BroadcastChannel + Relay (/general + /poll?uid=)
+  // Unified listener: BroadcastChannel + Relay (/general + /poll?uid=) without native polling race
   useEffect(() => {
     if (!profile) return;
 
     window.onMessage = (fromId: string, text: string) => {
-      ingestIncomingPayload(fromId, text);
+      ingestIncomingPayload(fromId, text, undefined, 'direct');
     };
 
     try {
-      window.PiligrimMessenger?.startPolling?.();
+      // Stop native thread polling while WebView JS polls /poll?uid= directly so queue rows are never raced
+      window.PiligrimMessenger?.stopPolling?.();
     } catch {
       // ignore if native bridge unavailable
     }
 
     const unsubChatBus = subscribeLocalChatEnvelopes((fromId, blob) => {
-      ingestIncomingPayload(fromId, blob);
+      ingestIncomingPayload(fromId, blob, undefined, 'local');
     });
 
     const unsubRtcBus = subscribeLocalRtcSignals((sig) => {
       handleRtcSignal(sig);
     });
 
+    let pollInFlight = false;
     const pollTick = async () => {
-      const [directItems, generalItems] = await Promise.all([
-        pollRelayMessages(profile.userId),
-        pollGeneralChatRelay(lastGeneralIdRef.current),
-      ]);
+      if (pollInFlight) return;
+      pollInFlight = true;
+      try {
+        const [directRes, generalRes] = await Promise.all([
+          pollRelayMessagesWithStatus(profile.userId),
+          pollGeneralChatRelayWithStatus(lastGeneralIdRef.current),
+        ]);
 
-      for (const item of directItems) {
-        ingestIncomingPayload(item.fromId, item.text);
-      }
+        setRelayOnline(directRes.ok || generalRes.ok);
 
-      for (const g of generalItems) {
-        if (g.id > lastGeneralIdRef.current) {
-          lastGeneralIdRef.current = g.id;
+        for (const item of directRes.items) {
+          ingestIncomingPayload(item.fromId, item.text, undefined, 'direct');
         }
-        ingestIncomingPayload(g.from, g.blob, `rel-${g.id}`);
+
+        for (const g of generalRes.items) {
+          if (g.id > lastGeneralIdRef.current) {
+            lastGeneralIdRef.current = g.id;
+          }
+          ingestIncomingPayload(g.from, g.blob, `rel-${g.id}`, 'general');
+        }
+      } finally {
+        pollInFlight = false;
       }
     };
 
     void pollTick();
+    const fastCadence = Boolean(activeMeeting || incomingInvite || activeStream);
     const timer = window.setInterval(() => {
       void pollTick();
-    }, 3000);
+    }, fastCadence ? 1000 : 2400);
 
     return () => {
       delete window.onMessage;
-      try {
-        window.PiligrimMessenger?.stopPolling?.();
-      } catch {
-        // ignore
-      }
       unsubChatBus();
       unsubRtcBus();
       window.clearInterval(timer);
     };
-  }, [handleRtcSignal, ingestIncomingPayload, profile]);
+  }, [activeMeeting, activeStream, handleRtcSignal, incomingInvite, ingestIncomingPayload, profile]);
 
   // Sync live streams directory from local tabs + relay /streams
   useEffect(() => {
@@ -739,14 +844,43 @@ export function MessengerHub({
       ? profile.customChurchName
       : RUSSIAN_EVANGELICAL_CHURCHES.find((c) => c.id === profile.churchId)?.name ?? '';
 
+  const activeDmPeerId = peerIdFromRoom(activeRoomId);
+  const activeDmPeer = activeDmPeerId
+    ? recentPeers.find((p) => p.userId === activeDmPeerId) ?? null
+    : null;
+  const activeDmTitle = activeDmPeer
+    ? `${activeDmPeer.firstName} ${activeDmPeer.lastName}`.trim()
+    : activeDmPeerId || 'Личный чат';
+
   const broadcastChatMessage = async (msg: ChatMessage, envelopeObj: Record<string, unknown>) => {
     setMessages((prev) => [...prev, msg]);
+    const targetPeerId = peerIdFromRoom(msg.roomId);
     const payload = JSON.stringify({
       ...envelopeObj,
-      roomId: GENERAL_ROOM_ID,
+      msgId: msg.id,
+      chatScope: targetPeerId ? 'dm' : 'general',
+      roomId: msg.roomId,
       senderName: myFullName,
     });
-    await sendGeneralChatRelay(profile.userId, payload);
+
+    if (targetPeerId) {
+      const status = await dispatchEncryptedMessage(profile.userId, targetPeerId, payload);
+      if (status === 'local') {
+        setRelayOnline(false);
+        setNoticeBanner('Нет связи с сервером — личное сообщение пока не доставлено собеседнику.');
+      } else {
+        setRelayOnline(true);
+      }
+      return;
+    }
+
+    const status = await sendGeneralChatRelay(profile.userId, payload);
+    if (status === 'local') {
+      setRelayOnline(false);
+      setNoticeBanner('Сервер чата временно недоступен — сообщение сохранено только на этом устройстве.');
+    } else {
+      setRelayOnline(true);
+    }
   };
 
   const handleSendText = async () => {
@@ -756,7 +890,7 @@ export function MessengerHub({
 
     const msg: ChatMessage = {
       id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      roomId: GENERAL_ROOM_ID,
+      roomId: activeRoomId,
       senderId: profile.userId,
       senderName: myFullName,
       kind: 'text',
@@ -772,8 +906,8 @@ export function MessengerHub({
   const handleSendSticker = async (sticker: StickerItem) => {
     setStickerOpen(false);
     const msg: ChatMessage = {
-      id: `stk-${Date.now()}`,
-      roomId: GENERAL_ROOM_ID,
+      id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      roomId: activeRoomId,
       senderId: profile.userId,
       senderName: myFullName,
       kind: 'sticker',
@@ -794,112 +928,167 @@ export function MessengerHub({
     if (!file) return;
     e.target.value = '';
 
-    const prepared = await prepareMediaAttachment(file);
-    const fileId = `media-${Date.now().toString(36)}`;
-    const mediaMeta = {
-      fileId,
-      fileName: file.name,
-      mediaType: prepared.mediaType,
-      sizeLabel: prepared.sizeLabel,
-      thumbnailDataUrl: prepared.thumbnailDataUrl,
-      objectUrl: prepared.objectUrl,
-      e2eeKeyHint: `FileKey-${fileId.slice(-6).toUpperCase()}`,
-    };
-    const labelByType =
-      prepared.mediaType === 'video'
-        ? `Видео (${prepared.sizeLabel})`
-        : prepared.mediaType === 'audio'
-          ? `Музыка (${prepared.sizeLabel})`
-          : prepared.mediaType === 'file'
-            ? `Файл (${prepared.sizeLabel})`
-            : `Фото (${prepared.sizeLabel})`;
-    const msg: ChatMessage = {
-      id: `med-${Date.now()}`,
-      roomId: GENERAL_ROOM_ID,
-      senderId: profile.userId,
-      senderName: myFullName,
-      kind: 'media',
-      text: labelByType,
-      media: mediaMeta,
-      timestamp: nowTimeLabel(),
-      deliveredAck: true,
-    };
-    const relayMedia = { ...mediaMeta, objectUrl: undefined };
-    await broadcastChatMessage(msg, {
-      kind: 'media',
-      text: msg.text,
-      media: relayMedia,
-    });
+    if (file.size > 25 * 1024 * 1024) {
+      setNoticeBanner('Файл превышает лимит 25 МБ.');
+      return;
+    }
+
+    setUploadingMedia(true);
+    try {
+      const [prepared, uploadedFileId] = await Promise.all([
+        prepareMediaAttachment(file),
+        uploadRelayMedia(file),
+      ]);
+
+      if (!uploadedFileId && prepared.mediaType !== 'photo') {
+        setNoticeBanner('Не удалось загрузить файл на сервер. Проверьте подключение и попробуйте снова.');
+        return;
+      }
+
+      const fileId = uploadedFileId || `media-${Date.now().toString(36)}`;
+      const mediaMeta = {
+        fileId,
+        fileName: file.name,
+        mediaType: prepared.mediaType,
+        sizeLabel: prepared.sizeLabel,
+        thumbnailDataUrl: prepared.thumbnailDataUrl,
+        objectUrl: prepared.objectUrl,
+        mediaFileId: uploadedFileId ?? undefined,
+        mediaMimeType: prepared.mimeType,
+        e2eeKeyHint: `FileKey-${fileId.slice(-6).toUpperCase()}`,
+      };
+      const labelByType =
+        prepared.mediaType === 'video'
+          ? `Видео (${prepared.sizeLabel})`
+          : prepared.mediaType === 'audio'
+            ? `Музыка (${prepared.sizeLabel})`
+            : prepared.mediaType === 'file'
+              ? `Файл (${prepared.sizeLabel})`
+              : `Фото (${prepared.sizeLabel})`;
+      const msg: ChatMessage = {
+        id: `med-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        roomId: activeRoomId,
+        senderId: profile.userId,
+        senderName: myFullName,
+        kind: 'media',
+        text: labelByType,
+        media: mediaMeta,
+        timestamp: nowTimeLabel(),
+        deliveredAck: true,
+      };
+      const relayMedia = { ...mediaMeta, objectUrl: undefined };
+      await broadcastChatMessage(msg, {
+        kind: 'media',
+        text: msg.text,
+        media: relayMedia,
+      });
+    } finally {
+      setUploadingMedia(false);
+    }
   };
 
-  const finishVoiceRecording = async (audioDataUrl?: string) => {
+  const finishVoiceRecording = async (blob?: Blob, mimeType?: string) => {
     const duration = Math.max(1, voiceSeconds);
     setIsRecordingVoice(false);
     setVoiceSeconds(0);
 
-    const msg: ChatMessage = {
-      id: `voc-${Date.now()}`,
-      roomId: GENERAL_ROOM_ID,
-      senderId: profile.userId,
-      senderName: myFullName,
-      kind: 'voice',
-      voiceDurationSec: duration,
-      voiceAudioDataUrl: audioDataUrl,
-      text: `Голосовое · 0:${String(duration).padStart(2, '0')}`,
-      timestamp: nowTimeLabel(),
-      deliveredAck: true,
-    };
-    await broadcastChatMessage(msg, {
-      kind: 'voice',
-      text: msg.text,
-      voiceDurationSec: duration,
-      voiceAudioDataUrl: audioDataUrl,
-    });
+    if (!blob || blob.size === 0) {
+      setNoticeBanner('Не удалось записать голос — проверьте разрешение микрофона.');
+      return;
+    }
+
+    setUploadingMedia(true);
+    try {
+      const uploadedId = await uploadRelayMedia(blob);
+      let inlineDataUrl: string | undefined;
+
+      if (!uploadedId && blob.size <= 24_000) {
+        inlineDataUrl = await new Promise<string | undefined>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+          reader.onerror = () => resolve(undefined);
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      if (!uploadedId && !inlineDataUrl) {
+        setNoticeBanner('Не удалось отправить голосовое сообщение на сервер — проверьте связь.');
+        return;
+      }
+
+      const localPreviewUrl =
+        inlineDataUrl || (typeof URL !== 'undefined' ? URL.createObjectURL(blob) : undefined);
+
+      const msg: ChatMessage = {
+        id: `voc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        roomId: activeRoomId,
+        senderId: profile.userId,
+        senderName: myFullName,
+        kind: 'voice',
+        voiceDurationSec: duration,
+        voiceAudioDataUrl: localPreviewUrl,
+        voiceMediaFileId: uploadedId ?? undefined,
+        voiceMimeType: mimeType || 'audio/mp4',
+        text: `Голосовое · 0:${String(duration).padStart(2, '0')}`,
+        timestamp: nowTimeLabel(),
+        deliveredAck: true,
+      };
+      await broadcastChatMessage(msg, {
+        kind: 'voice',
+        text: msg.text,
+        voiceDurationSec: duration,
+        voiceMediaFileId: uploadedId ?? undefined,
+        voiceMimeType: mimeType || 'audio/mp4',
+        voiceAudioDataUrl: uploadedId ? undefined : inlineDataUrl,
+      });
+    } finally {
+      setUploadingMedia(false);
+    }
   };
 
   const handleToggleVoiceRecord = async () => {
     if (!isRecordingVoice) {
-      voiceChunksRef.current = [];
-      setVoiceSeconds(1);
-      setIsRecordingVoice(true);
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices?.getUserMedia ||
+        typeof MediaRecorder === 'undefined'
+      ) {
+        setNoticeBanner('Запись голоса не поддерживается в этом браузере.');
+        return;
+      }
 
-      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          voiceStreamRef.current = stream;
-          const preferredMime =
-            typeof MediaRecorder.isTypeSupported === 'function'
-              ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((m) =>
-                  MediaRecorder.isTypeSupported(m)
-                ) ?? ''
-              : '';
-          const recorder = preferredMime
-            ? new MediaRecorder(stream, { mimeType: preferredMime })
-            : new MediaRecorder(stream);
-          mediaRecorderRef.current = recorder;
-          recorder.ondataavailable = (ev) => {
-            if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
-          };
-          recorder.onstop = () => {
-            for (const t of stream.getTracks()) t.stop();
-            voiceStreamRef.current = null;
-            const outMime = recorder.mimeType || preferredMime || 'audio/mp4';
-            const blob = new Blob(voiceChunksRef.current, { type: outMime });
-            const reader = new FileReader();
-            reader.onload = () => {
-              const url = typeof reader.result === 'string' ? reader.result : undefined;
-              void finishVoiceRecording(url);
-            };
-            reader.onerror = () => {
-              void finishVoiceRecording(undefined);
-            };
-            reader.readAsDataURL(blob);
-          };
-          recorder.start(250);
-        } catch {
-          // Graceful timer-only fallback if mic permission blocked in preview
-          mediaRecorderRef.current = null;
-        }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceChunksRef.current = [];
+        voiceStreamRef.current = stream;
+        setVoiceSeconds(1);
+        setIsRecordingVoice(true);
+
+        const preferredMime =
+          typeof MediaRecorder.isTypeSupported === 'function'
+            ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((m) =>
+                MediaRecorder.isTypeSupported(m)
+              ) ?? ''
+            : '';
+        const recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+        mediaRecorderRef.current = recorder;
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+        };
+        recorder.onstop = () => {
+          for (const t of stream.getTracks()) t.stop();
+          voiceStreamRef.current = null;
+          const outMime = recorder.mimeType || preferredMime || 'audio/mp4';
+          const blob = new Blob(voiceChunksRef.current, { type: outMime });
+          void finishVoiceRecording(blob, outMime);
+        };
+        recorder.start(250);
+      } catch {
+        setIsRecordingVoice(false);
+        setVoiceSeconds(0);
+        setNoticeBanner('Нет доступа к микрофону — разрешите запись звука в настройках.');
       }
       return;
     }
@@ -909,7 +1098,8 @@ export function MessengerHub({
       recorder.stop();
       mediaRecorderRef.current = null;
     } else {
-      await finishVoiceRecording(undefined);
+      setIsRecordingVoice(false);
+      setVoiceSeconds(0);
     }
   };
 
@@ -920,14 +1110,27 @@ export function MessengerHub({
       return;
     }
     voiceAudioRef.current?.pause();
-    if (!msg.voiceAudioDataUrl) {
-      setNoticeBanner('Аудиодорожка недоступна (микрофон был отключён при записи).');
+    const audioSrc =
+      msg.voiceAudioDataUrl ||
+      (msg.voiceMediaFileId
+        ? resolveRelayMediaUrl(
+            msg.voiceMediaFileId,
+            `voice-${msg.id}.m4a`,
+            msg.voiceMimeType || 'audio/mp4'
+          )
+        : undefined);
+    if (!audioSrc) {
+      setNoticeBanner('Аудиодорожка недоступна.');
       return;
     }
-    const audio = new Audio(msg.voiceAudioDataUrl);
+    const audio = new Audio(audioSrc);
     voiceAudioRef.current = audio;
     setPlayingVoiceMsgId(msg.id);
     audio.onended = () => setPlayingVoiceMsgId(null);
+    audio.onerror = () => {
+      setPlayingVoiceMsgId(null);
+      setNoticeBanner('Не удалось воспроизвести голосовое сообщение.');
+    };
     audio.play().catch(() => setPlayingVoiceMsgId(null));
   };
 
@@ -947,8 +1150,8 @@ export function MessengerHub({
   const handlePostQuoteToChat = async (payload: ScriptureSyncPayload) => {
     setSyncedPassage(payload);
     const msg: ChatMessage = {
-      id: `scr-${Date.now()}`,
-      roomId: GENERAL_ROOM_ID,
+      id: `scr-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      roomId: activeRoomId,
       senderId: profile.userId,
       senderName: myFullName,
       kind: 'scripture_sync',
@@ -1159,10 +1362,25 @@ export function MessengerHub({
       return;
     }
 
-    // 2. @handle search across directory & peers
+    // 2. @handle search across directory & peers (refresh /members first so newly joined users match immediately)
     if (raw.startsWith('@')) {
       const cleanHandle = normalizeHandle(raw);
-      const peer = recentPeers.find((p) => p.handle?.toLowerCase() === cleanHandle);
+      let pool = recentPeers;
+      if (!pool.some((p) => p.handle?.toLowerCase() === cleanHandle)) {
+        const fresh = await fetchRelayMembers();
+        if (fresh) {
+          const others = fresh.filter((m) => m.userId !== profile.userId);
+          pool = others;
+          if (others.length > 0) {
+            setRecentPeers((prev) => {
+              const map = new Map(prev.map((m) => [m.userId, m]));
+              for (const m of others) map.set(m.userId, { ...map.get(m.userId), ...m });
+              return Array.from(map.values());
+            });
+          }
+        }
+      }
+      const peer = pool.find((p) => p.handle?.toLowerCase() === cleanHandle);
       if (peer) {
         startMeeting({
           title: `${peer.firstName} ${peer.lastName}`.trim(),
@@ -1225,14 +1443,21 @@ export function MessengerHub({
             <button
               type="button"
               onClick={() => setSection('chat')}
-              className={`w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-3 text-sm font-medium transition-colors cursor-pointer ${
                 section === 'chat'
                   ? 'bg-white/[0.07] text-[#F5F2EB]'
                   : 'text-[#8C8881] hover:text-[#DFD8CA] hover:bg-white/[0.03]'
               }`}
             >
-              <MessageCircle className={`w-5 h-5 shrink-0 ${section === 'chat' ? 'text-[#E5C158]' : ''}`} />
-              <span>Общий чат</span>
+              <span className="flex items-center gap-3">
+                <MessageCircle className={`w-5 h-5 shrink-0 ${section === 'chat' ? 'text-[#E5C158]' : ''}`} />
+                <span>Чаты</span>
+              </span>
+              {totalUnreadCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold tabular-nums">
+                  {totalUnreadCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -1330,7 +1555,16 @@ export function MessengerHub({
           <div className="flex flex-col h-full bg-[#080A0F]">
             <header className="h-14 px-3 sm:px-5 bg-[#0D1017] border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0 flex-1">
-                {onCloseMessenger && (
+                {activeDmPeerId ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveRoomId(GENERAL_ROOM_ID)}
+                    aria-label="Вернуться в общий чат"
+                    className="min-h-[42px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C9A84C] inline-flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                ) : onCloseMessenger ? (
                   <button
                     type="button"
                     onClick={onCloseMessenger}
@@ -1339,19 +1573,49 @@ export function MessengerHub({
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
-                )}
+                ) : null}
 
                 <div className="min-w-0">
-                  <h1 className="text-[17px] font-semibold text-[#F5F2EB] truncate">
-                    Общий чат
-                  </h1>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h1 className="text-[17px] font-semibold text-[#F5F2EB] truncate">
+                      {activeDmPeerId ? activeDmTitle : 'Общий чат'}
+                    </h1>
+                    <span
+                      title={
+                        relayOnline === true
+                          ? 'Сервер связи подключён'
+                          : relayOnline === false
+                            ? 'Нет связи с сервером'
+                            : 'Подключение к серверу...'
+                      }
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        relayOnline === true
+                          ? 'bg-emerald-400'
+                          : relayOnline === false
+                            ? 'bg-rose-400'
+                            : 'bg-amber-400 animate-pulse'
+                      }`}
+                    />
+                  </div>
                   <p className="text-xs text-[#8C8881] truncate">
-                    НА ГРАНИ · {recentPeers.length + 1} в сети · {profile.userId}
+                    {activeDmPeerId
+                      ? `Личный чат · ${activeDmPeer?.handle || activeDmPeerId}`
+                      : `${relayOnline === false ? 'Нет связи с сервером' : 'На связи'} · ${recentPeers.length + 1} в сети · ${profile.userId}`}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setNewDmModalOpen(true)}
+                  title="Новый личный чат"
+                  aria-label="Начать личный чат"
+                  className="min-h-[42px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                >
+                  <Plus className="w-[18px] h-[18px]" />
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setScriptureModalOpen(true)}
@@ -1365,11 +1629,19 @@ export function MessengerHub({
                 <button
                   type="button"
                   onClick={() =>
-                    startMeeting({
-                      meetingId: GENERAL_MEETING_ID,
-                      title: 'Аудиозвонок',
-                      isVideo: false,
-                    })
+                    startMeeting(
+                      activeDmPeerId
+                        ? {
+                            title: activeDmTitle,
+                            isVideo: false,
+                            invitePeerId: activeDmPeerId,
+                          }
+                        : {
+                            meetingId: GENERAL_MEETING_ID,
+                            title: 'Аудиозвонок',
+                            isVideo: false,
+                          }
+                    )
                   }
                   title="Аудиозвонок"
                   aria-label="Аудиозвонок"
@@ -1381,11 +1653,19 @@ export function MessengerHub({
                 <button
                   type="button"
                   onClick={() =>
-                    startMeeting({
-                      meetingId: GENERAL_MEETING_ID,
-                      title: 'Видеовстреча НА ГРАНИ',
-                      isVideo: true,
-                    })
+                    startMeeting(
+                      activeDmPeerId
+                        ? {
+                            title: activeDmTitle,
+                            isVideo: true,
+                            invitePeerId: activeDmPeerId,
+                          }
+                        : {
+                            meetingId: GENERAL_MEETING_ID,
+                            title: 'Видеовстреча НА ГРАНИ',
+                            isVideo: true,
+                          }
+                    )
                   }
                   title="Видеовстреча"
                   aria-label="Начать видеовстречу"
@@ -1405,6 +1685,81 @@ export function MessengerHub({
                 </button>
               </div>
             </header>
+
+            {/* Chat Thread Switcher Bar (General Chat + Open 1-on-1 DMs) */}
+            <div className="px-3 sm:px-5 py-1.5 bg-[#0A0D14] border-b border-white/[0.06] flex items-center gap-2 overflow-x-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveRoomId(GENERAL_ROOM_ID)}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                  activeRoomId === GENERAL_ROOM_ID
+                    ? 'bg-[#D4AF37]/20 text-[#E5C158] border border-[#D4AF37]/45'
+                    : 'bg-[#121622] text-[#A8A298] hover:text-[#F5F2EB] border border-white/[0.06]'
+                }`}
+              >
+                <span>Общий чат</span>
+                {(unreadByRoom[GENERAL_ROOM_ID] ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold tabular-nums">
+                    {unreadByRoom[GENERAL_ROOM_ID]}
+                  </span>
+                )}
+              </button>
+
+              {dmRoomIds.map((rid) => {
+                const pid = peerIdFromRoom(rid);
+                const peer = pid ? recentPeers.find((p) => p.userId === pid) : undefined;
+                const label = peer
+                  ? `${peer.firstName} ${peer.lastName}`.trim()
+                  : pid || 'Чат';
+                const unread = unreadByRoom[rid] ?? 0;
+                const active = activeRoomId === rid;
+                return (
+                  <div
+                    key={rid}
+                    className={`min-h-[34px] rounded-lg inline-flex items-center shrink-0 border transition-colors ${
+                      active
+                        ? 'bg-[#D4AF37]/20 text-[#E5C158] border-[#D4AF37]/45'
+                        : 'bg-[#121622] text-[#A8A298] hover:text-[#F5F2EB] border-white/[0.06]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveRoomId(rid)}
+                      className="min-h-[32px] pl-3 pr-2 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="max-w-[130px] truncate">{label}</span>
+                      {unread > 0 && (
+                        <span className="px-1.5 py-0.2 rounded bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold tabular-nums">
+                          {unread}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDmRoomIds((prev) => prev.filter((id) => id !== rid));
+                        if (activeRoomId === rid) {
+                          setActiveRoomId(GENERAL_ROOM_ID);
+                        }
+                      }}
+                      aria-label={`Скрыть вкладку ${label}`}
+                      className="pr-2 py-1 text-[#7E7A72] hover:text-[#F5F2EB] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setNewDmModalOpen(true)}
+                className="min-h-[34px] px-2.5 rounded-lg bg-[#121622] hover:bg-[#192031] border border-white/[0.08] text-xs text-[#C9A84C] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Написать</span>
+              </button>
+            </div>
 
             {noticeBanner && (
               <div className="px-4 py-2 bg-[#121622] border-b border-white/[0.07] flex items-center justify-between gap-2 text-xs text-[#C9A84C] shrink-0">
@@ -1502,156 +1857,202 @@ export function MessengerHub({
                 </svg>
               </div>
               <div className="max-w-3xl mx-auto space-y-2.5">
-                {messages.length === 0 && (
-                  <div className="py-12 text-center space-y-2 max-w-md mx-auto">
-                    <Shield className="w-7 h-7 text-[#C9A84C] mx-auto" />
-                    <div className="text-sm font-medium text-[#DFD8CA]">
-                      Общий чат НА ГРАНИ
-                    </div>
-                    <p className="text-xs text-[#8C8881] leading-relaxed">
-                      Текстовые и голосовые сообщения, фото и видеовстречи без ограничений.
-                    </p>
-                  </div>
-                )}
-
-                {messages.map((msg) => {
-                  const isMine = msg.senderId === profile.userId;
-
+                {(() => {
+                  const visibleMessages = messages.filter((m) => m.roomId === activeRoomId);
                   return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
-                    >
-                      <div
-                        className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
-                          isMine
-                            ? 'bg-[#192031] rounded-br-sm text-[#F5F2EB]'
-                            : 'bg-[#11151E] rounded-bl-sm text-[#F5F2EB]'
-                        }`}
-                      >
-                        {!isMine && (
-                          <div className="flex items-center justify-between gap-2 text-xs pb-0.5">
-                            <span className="font-semibold text-[#C9A84C]">{msg.senderName}</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                startMeeting({
-                                  title: msg.senderName,
-                                  isVideo: true,
-                                  invitePeerId: msg.senderId,
-                                })
-                              }
-                              className="text-[11px] text-[#8C8881] hover:text-[#E5C158] cursor-pointer"
-                            >
-                              Позвонить
-                            </button>
+                    <>
+                      {visibleMessages.length === 0 && (
+                        <div className="py-12 text-center space-y-2 max-w-md mx-auto">
+                          <Shield className="w-7 h-7 text-[#C9A84C] mx-auto" />
+                          <div className="text-sm font-medium text-[#DFD8CA]">
+                            {activeDmPeerId ? `Личный чат: ${activeDmTitle}` : 'Общий чат НА ГРАНИ'}
                           </div>
-                        )}
-
-                        {msg.kind === 'sticker' && msg.stickerId ? (
-                          <div className="flex flex-col items-center gap-1.5 py-1">
-                            <PilgrimStickerArt stickerId={msg.stickerId} />
-                            <p className="text-xs text-[#DFD8CA] text-center">{msg.text}</p>
-                          </div>
-                        ) : msg.kind === 'media' && msg.media ? (
-                          <div className="space-y-1.5">
-                            {msg.media.thumbnailDataUrl ? (
-                              <img
-                                src={msg.media.thumbnailDataUrl}
-                                alt={msg.media.fileName}
-                                className="rounded-xl max-h-60 object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            ) : msg.media.mediaType === 'video' && msg.media.objectUrl ? (
-                              <video
-                                src={msg.media.objectUrl}
-                                controls
-                                playsInline
-                                className="rounded-xl max-h-60 w-full bg-black"
-                              />
-                            ) : msg.media.mediaType === 'audio' ? (
-                              <div className="rounded-xl bg-[#0B0E16] p-3 space-y-2">
-                                <div className="flex items-center gap-2.5">
-                                  <Music className="w-5 h-5 text-[#E5C158] shrink-0" />
-                                  <span className="text-xs font-medium text-[#F5F2EB] truncate">
-                                    {msg.media.fileName}
-                                  </span>
-                                </div>
-                                {msg.media.objectUrl && (
-                                  <audio
-                                    src={msg.media.objectUrl}
-                                    controls
-                                    className="w-full h-8"
-                                  />
-                                )}
-                              </div>
-                            ) : (
-                              <div className="rounded-xl bg-[#0B0E16] p-3 flex items-center justify-between gap-2.5">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  {msg.media.mediaType === 'video' ? (
-                                    <Video className="w-5 h-5 text-[#C9A84C] shrink-0" />
-                                  ) : (
-                                    <FileArchive className="w-5 h-5 text-[#C9A84C] shrink-0" />
-                                  )}
-                                  <span className="text-xs text-[#DFD8CA] truncate">
-                                    {msg.media.fileName}
-                                  </span>
-                                </div>
-                                {msg.media.objectUrl && (
-                                  <a
-                                    href={msg.media.objectUrl}
-                                    download={msg.media.fileName}
-                                    aria-label={`Скачать ${msg.media.fileName}`}
-                                    className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#E5C158] shrink-0"
-                                  >
-                                    <Download className="w-4 h-4" />
-                                  </a>
-                                )}
-                              </div>
-                            )}
-                            <p className="text-xs text-[#B5AFA3]">{msg.text}</p>
-                          </div>
-                        ) : msg.kind === 'voice' ? (
-                          <button
-                            type="button"
-                            onClick={() => handlePlayVoiceMessage(msg)}
-                            className="flex items-center gap-2.5 py-0.5 cursor-pointer text-left"
-                          >
-                            <span className="w-8 h-8 rounded-full bg-[#D4AF37] text-[#080A0F] flex items-center justify-center shrink-0">
-                              {playingVoiceMsgId === msg.id ? (
-                                <Pause className="w-4 h-4" />
-                              ) : (
-                                <Play className="w-4 h-4 ml-0.5" />
-                              )}
-                            </span>
-                            <span className="text-sm text-[#F5F2EB] font-medium tabular-nums">
-                              {msg.text}
-                            </span>
-                          </button>
-                        ) : msg.kind === 'scripture_sync' && msg.scriptureRef ? (
-                          <div className="border-l-2 border-[#D4AF37] pl-3 py-0.5 space-y-1">
-                            <div className="text-xs font-semibold text-[#C9A84C]">
-                              {msg.scriptureRef.bookTitle} {msg.scriptureRef.chapter}:
-                              {msg.scriptureRef.verse}
-                            </div>
-                            <p className="font-luxury text-[17px] text-[#F5F2EB] leading-snug">
-                              «{msg.scriptureRef.verseText}»
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="text-[15px] leading-relaxed whitespace-pre-wrap">
-                            {msg.text}
+                          <p className="text-xs text-[#8C8881] leading-relaxed">
+                            {activeDmPeerId
+                              ? 'Личные сообщения, голосовые, файлы и звонки 1-на-1 через сервер НА ГРАНИ.'
+                              : 'Текстовые и голосовые сообщения, фото, видео, файлы и видеовстречи без ограничений.'}
                           </p>
-                        )}
-
-                        <div className="flex items-center justify-end gap-1 text-[11px] text-[#7E7A72]">
-                          <span className="tabular-nums">{msg.timestamp}</span>
-                          {isMine && <CheckCheck className="w-3.5 h-3.5 text-[#C9A84C]" />}
                         </div>
-                      </div>
-                    </div>
+                      )}
+
+                      {visibleMessages.map((msg) => {
+                        const isMine = msg.senderId === profile.userId;
+                        const resolvedMediaUrl = msg.media
+                          ? msg.media.objectUrl ||
+                            (msg.media.mediaFileId
+                              ? resolveRelayMediaUrl(
+                                  msg.media.mediaFileId,
+                                  msg.media.fileName,
+                                  msg.media.mediaMimeType
+                                )
+                              : undefined)
+                          : undefined;
+
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                          >
+                            <div
+                              className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
+                                isMine
+                                  ? 'bg-[#192031] rounded-br-sm text-[#F5F2EB]'
+                                  : 'bg-[#11151E] rounded-bl-sm text-[#F5F2EB]'
+                              }`}
+                            >
+                              {!isMine && (
+                                <div className="flex items-center justify-between gap-2.5 text-xs pb-0.5">
+                                  <span className="font-semibold text-[#C9A84C]">{msg.senderName}</span>
+                                  <div className="flex items-center gap-2">
+                                    {!activeDmPeerId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openDirectChat(msg.senderId, msg.senderName)}
+                                        className="text-[11px] text-[#8C8881] hover:text-[#E5C158] cursor-pointer"
+                                      >
+                                        Написать
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        startMeeting({
+                                          title: msg.senderName,
+                                          isVideo: true,
+                                          invitePeerId: msg.senderId,
+                                        })
+                                      }
+                                      className="text-[11px] text-[#8C8881] hover:text-[#E5C158] cursor-pointer"
+                                    >
+                                      Позвонить
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {msg.kind === 'sticker' && msg.stickerId ? (
+                                <div className="flex flex-col items-center gap-1.5 py-1">
+                                  <PilgrimStickerArt stickerId={msg.stickerId} />
+                                  <p className="text-xs text-[#DFD8CA] text-center">{msg.text}</p>
+                                </div>
+                              ) : msg.kind === 'media' && msg.media ? (
+                                <div className="space-y-1.5">
+                                  {msg.media.mediaType === 'photo' && (msg.media.thumbnailDataUrl || resolvedMediaUrl) ? (
+                                    <div className="space-y-1">
+                                      <img
+                                        src={msg.media.thumbnailDataUrl || resolvedMediaUrl}
+                                        alt={msg.media.fileName}
+                                        className="rounded-xl max-h-60 object-cover"
+                                        referrerPolicy="no-referrer"
+                                      />
+                                      {resolvedMediaUrl && (
+                                        <a
+                                          href={resolvedMediaUrl}
+                                          download={msg.media.fileName}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex items-center gap-1 text-[11px] text-[#C9A84C] hover:text-[#E5C158]"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          <span>Скачать оригинал</span>
+                                        </a>
+                                      )}
+                                    </div>
+                                  ) : msg.media.mediaType === 'video' && resolvedMediaUrl ? (
+                                    <video
+                                      src={resolvedMediaUrl}
+                                      controls
+                                      playsInline
+                                      className="rounded-xl max-h-60 w-full bg-black"
+                                    />
+                                  ) : msg.media.mediaType === 'audio' ? (
+                                    <div className="rounded-xl bg-[#0B0E16] p-3 space-y-2">
+                                      <div className="flex items-center gap-2.5">
+                                        <Music className="w-5 h-5 text-[#E5C158] shrink-0" />
+                                        <span className="text-xs font-medium text-[#F5F2EB] truncate">
+                                          {msg.media.fileName}
+                                        </span>
+                                      </div>
+                                      {resolvedMediaUrl && (
+                                        <audio
+                                          src={resolvedMediaUrl}
+                                          controls
+                                          className="w-full h-8"
+                                        />
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="rounded-xl bg-[#0B0E16] p-3 flex items-center justify-between gap-2.5">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        {msg.media.mediaType === 'video' ? (
+                                          <Video className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                                        ) : (
+                                          <FileArchive className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                                        )}
+                                        <span className="text-xs text-[#DFD8CA] truncate">
+                                          {msg.media.fileName}
+                                        </span>
+                                      </div>
+                                      {resolvedMediaUrl && (
+                                        <a
+                                          href={resolvedMediaUrl}
+                                          download={msg.media.fileName}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          aria-label={`Скачать ${msg.media.fileName}`}
+                                          className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#E5C158] shrink-0"
+                                        >
+                                          <Download className="w-4 h-4" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  )}
+                                  <p className="text-xs text-[#B5AFA3]">{msg.text}</p>
+                                </div>
+                              ) : msg.kind === 'voice' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePlayVoiceMessage(msg)}
+                                  className="flex items-center gap-2.5 py-0.5 cursor-pointer text-left"
+                                >
+                                  <span className="w-8 h-8 rounded-full bg-[#D4AF37] text-[#080A0F] flex items-center justify-center shrink-0">
+                                    {playingVoiceMsgId === msg.id ? (
+                                      <Pause className="w-4 h-4" />
+                                    ) : (
+                                      <Play className="w-4 h-4 ml-0.5" />
+                                    )}
+                                  </span>
+                                  <span className="text-sm text-[#F5F2EB] font-medium tabular-nums">
+                                    {msg.text}
+                                  </span>
+                                </button>
+                              ) : msg.kind === 'scripture_sync' && msg.scriptureRef ? (
+                                <div className="border-l-2 border-[#D4AF37] pl-3 py-0.5 space-y-1">
+                                  <div className="text-xs font-semibold text-[#C9A84C]">
+                                    {msg.scriptureRef.bookTitle} {msg.scriptureRef.chapter}:
+                                    {msg.scriptureRef.verse}
+                                  </div>
+                                  <p className="font-luxury text-[17px] text-[#F5F2EB] leading-snug">
+                                    «{msg.scriptureRef.verseText}»
+                                  </p>
+                                </div>
+                              ) : (
+                                <p className="text-[15px] leading-relaxed whitespace-pre-wrap">
+                                  {msg.text}
+                                </p>
+                              )}
+
+                              <div className="flex items-center justify-end gap-1 text-[11px] text-[#7E7A72]">
+                                <span className="tabular-nums">{msg.timestamp}</span>
+                                {isMine && <CheckCheck className="w-3.5 h-3.5 text-[#C9A84C]" />}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </>
                   );
-                })}
+                })()}
               </div>
             </div>
 
@@ -1682,12 +2083,15 @@ export function MessengerHub({
 
                 <label
                   aria-label="Прикрепить фото, видео, музыку или файл"
-                  className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#8C8881] hover:text-[#DFD8CA] cursor-pointer"
+                  className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#8C8881] hover:text-[#DFD8CA] cursor-pointer ${
+                    uploadingMedia ? 'opacity-50 pointer-events-none animate-pulse' : ''
+                  }`}
                 >
                   <Paperclip className="w-5 h-5" />
                   <input
                     type="file"
                     accept="image/*,video/*,audio/*,.pdf,.zip,.rar,.7z,.doc,.docx"
+                    disabled={uploadingMedia}
                     onChange={(e) => void handleAttachMedia(e)}
                     className="sr-only"
                   />
@@ -1703,7 +2107,13 @@ export function MessengerHub({
                       void handleSendText();
                     }
                   }}
-                  placeholder="Написать в общий чат..."
+                  placeholder={
+                    uploadingMedia
+                      ? 'Загрузка файла на сервер...'
+                      : activeDmPeerId
+                        ? `Написать лично (${activeDmTitle})...`
+                        : 'Написать в общий чат...'
+                  }
                   className="flex-1 min-w-0 min-h-[44px] px-4 rounded-full bg-[#151926] border border-white/[0.06] focus:border-[#D4AF37]/45 text-[15px] text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
                 />
 
@@ -1946,6 +2356,14 @@ export function MessengerHub({
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
+                                  onClick={() => openDirectChat(member.userId, displayName)}
+                                  aria-label={`Написать ${displayName}`}
+                                  className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.06] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                                >
+                                  <MessageCircle className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() =>
                                     startMeeting({
                                       title: displayName,
@@ -2030,6 +2448,14 @@ export function MessengerHub({
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openDirectChat(peer.userId, name)}
+                                aria-label={`Написать ${name}`}
+                                className="min-h-[44px] min-w-[44px] rounded-full hover:bg-white/[0.06] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                              >
+                                <MessageCircle className="w-4 h-4" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2160,11 +2586,18 @@ export function MessengerHub({
           <button
             type="button"
             onClick={() => setSection('chat')}
-            className={`min-h-[46px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+            className={`relative min-h-[46px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
               section === 'chat' ? 'text-[#E5C158]' : 'text-[#7E7A72]'
             }`}
           >
-            <MessageCircle className="w-5 h-5" />
+            <div className="relative">
+              <MessageCircle className="w-5 h-5" />
+              {totalUnreadCount > 0 && (
+                <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 rounded-full bg-[#D4AF37] text-[#080A0F] text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {totalUnreadCount}
+                </span>
+              )}
+            </div>
             <span className="text-[10px] font-medium whitespace-nowrap">Чат</span>
           </button>
 
@@ -2368,6 +2801,173 @@ export function MessengerHub({
         onPostQuoteToChat={handlePostQuoteToChat}
         onClose={() => setScriptureModalOpen(false)}
       />
+
+      {/* New Direct Chat Modal */}
+      {newDmModalOpen && (
+        <div
+          className="fixed inset-0 z-[94] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Начать личный чат"
+        >
+          <div className="w-full max-w-md bg-[#0D1017] border border-[#D4AF37]/30 rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-base font-semibold text-[#F5F2EB]">Новый личный чат</h2>
+                <p className="text-xs text-[#8C8881]">
+                  Выберите участника или введите <span className="font-mono">@ник</span> / ID{' '}
+                  <span className="font-mono">PLN-...</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewDmModalOpen(false)}
+                aria-label="Закрыть"
+                className="min-h-[38px] min-w-[38px] rounded-full hover:bg-white/[0.06] text-[#8C8881] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newDmQuery}
+                onChange={(e) => setNewDmQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void (async () => {
+                      const raw = newDmQuery.trim();
+                      if (!raw) return;
+                      if (raw.toUpperCase().startsWith('PLN-')) {
+                        openDirectChat(raw);
+                        return;
+                      }
+                      const cleanHandle = normalizeHandle(raw.startsWith('@') ? raw : `@${raw}`);
+                      let pool = recentPeers;
+                      if (!pool.some((p) => p.handle?.toLowerCase() === cleanHandle)) {
+                        const fresh = await fetchRelayMembers();
+                        if (fresh) {
+                          const others = fresh.filter((m) => m.userId !== profile.userId);
+                          pool = others;
+                          if (others.length > 0) {
+                            setRecentPeers((prev) => {
+                              const map = new Map(prev.map((m) => [m.userId, m]));
+                              for (const m of others) map.set(m.userId, { ...map.get(m.userId), ...m });
+                              return Array.from(map.values());
+                            });
+                          }
+                        }
+                      }
+                      const matched = pool.find(
+                        (p) =>
+                          p.handle?.toLowerCase() === cleanHandle ||
+                          `${p.firstName} ${p.lastName}`.toLowerCase().includes(raw.toLowerCase())
+                      );
+                      if (matched) {
+                        openDirectChat(matched.userId, `${matched.firstName} ${matched.lastName}`.trim());
+                      } else {
+                        setNoticeBanner(`Участник ${raw} пока не найден в сети.`);
+                        setNewDmModalOpen(false);
+                      }
+                    })();
+                  }
+                }}
+                placeholder="@никнейм, имя или PLN-..."
+                autoFocus
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#121622] border border-white/[0.1] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const raw = newDmQuery.trim();
+                    if (!raw) return;
+                    if (raw.toUpperCase().startsWith('PLN-')) {
+                      openDirectChat(raw);
+                      return;
+                    }
+                    const cleanHandle = normalizeHandle(raw.startsWith('@') ? raw : `@${raw}`);
+                    let pool = recentPeers;
+                    if (!pool.some((p) => p.handle?.toLowerCase() === cleanHandle)) {
+                      const fresh = await fetchRelayMembers();
+                      if (fresh) {
+                        const others = fresh.filter((m) => m.userId !== profile.userId);
+                        pool = others;
+                        if (others.length > 0) {
+                          setRecentPeers((prev) => {
+                            const map = new Map(prev.map((m) => [m.userId, m]));
+                            for (const m of others) map.set(m.userId, { ...map.get(m.userId), ...m });
+                            return Array.from(map.values());
+                          });
+                        }
+                      }
+                    }
+                    const matched = pool.find(
+                      (p) =>
+                        p.handle?.toLowerCase() === cleanHandle ||
+                        `${p.firstName} ${p.lastName}`.toLowerCase().includes(raw.toLowerCase())
+                    );
+                    if (matched) {
+                      openDirectChat(matched.userId, `${matched.firstName} ${matched.lastName}`.trim());
+                    } else {
+                      setNoticeBanner(`Участник ${raw} пока не найден в сети.`);
+                      setNewDmModalOpen(false);
+                    }
+                  })();
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold cursor-pointer shrink-0"
+              >
+                Открыть
+              </button>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto divide-y divide-white/[0.06]">
+              {recentPeers
+                .filter((p) => {
+                  const q = newDmQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  const full = `${p.firstName} ${p.lastName} ${p.handle ?? ''} ${p.userId}`.toLowerCase();
+                  return full.includes(q);
+                })
+                .map((peer) => {
+                  const fullName = `${peer.firstName} ${peer.lastName}`.trim();
+                  return (
+                    <button
+                      key={peer.userId}
+                      type="button"
+                      onClick={() => openDirectChat(peer.userId, fullName)}
+                      className="w-full py-2.5 px-2 rounded-xl hover:bg-white/[0.04] flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-[#131722] border border-white/[0.08] flex items-center justify-center text-xs font-semibold text-[#E5C158] shrink-0">
+                          {peer.firstName.slice(0, 1).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-[#F5F2EB] truncate">
+                            {fullName}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#8C8881] truncate">
+                            {peer.handle ? `${peer.handle} · ` : ''}
+                            {peer.userId}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-xs font-medium text-[#C9A84C] shrink-0">Написать</span>
+                    </button>
+                  );
+                })}
+              {recentPeers.length === 0 && (
+                <div className="py-6 text-center text-xs text-[#8C8881]">
+                  Пока нет других участников в сети — введите точный <span className="font-mono">@ник</span> или ID{' '}
+                  <span className="font-mono">PLN-...</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

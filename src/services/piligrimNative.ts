@@ -1,17 +1,21 @@
-import type { ConnectionState } from '../types/piligrim';
+import type { ConnectionState, ProtocolMode } from '../types/piligrim';
+
+export type NativeRouteCode = 'auto' | 'sln3_udp' | 'sln3_split' | 'sln3_turn' | 'backup';
 
 export interface PiligrimNativeBridge {
   toggleVpn: () => void;
   haptic: () => void;
   getStatus: () => string;
-  setRouteMode?: (mode: 'auto' | 'backup') => void;
+  setRouteMode?: (mode: NativeRouteCode) => void;
+  setSln3Config?: (cred: string, bridgeEndpoint: string) => void;
+  isSln3Ready?: () => boolean;
   setBypassPackages?: (packagesJson: string) => void;
   setKillSwitch?: (enabled: boolean) => void;
 }
 
 export interface ParsedNativeVpnStatus {
   connState: ConnectionState;
-  routeLabel?: 'SLN-1' | 'SLN-2';
+  routeLabel?: 'SLN-1' | 'SLN-2' | 'SLN-3';
   virtualIp?: string;
   errorText?: string;
   raw: string;
@@ -60,11 +64,37 @@ export function readNativeStatusRaw(): string | null {
   }
 }
 
-export function syncNativeRouteMode(mode: 'Авто' | 'Резерв'): void {
+export function syncNativeRouteMode(mode: ProtocolMode): void {
+  const mapped: NativeRouteCode =
+    mode === 'SLN-3 UDP'
+      ? 'sln3_udp'
+      : mode === 'SLN-3 Split-16K'
+        ? 'sln3_split'
+        : mode === 'SLN-3 Bridge/TURN'
+          ? 'sln3_turn'
+          : mode === 'Резерв'
+            ? 'backup'
+            : 'auto';
   try {
-    window.PiligrimNative?.setRouteMode?.(mode === 'Авто' ? 'auto' : 'backup');
+    window.PiligrimNative?.setRouteMode?.(mapped);
   } catch {
-    // Optional bridge hook for Stage 2 Kotlin upgrade
+    // Optional bridge hook
+  }
+}
+
+export function syncNativeSln3Config(cred: string, bridgeEndpoint: string): void {
+  try {
+    window.PiligrimNative?.setSln3Config?.(cred, bridgeEndpoint);
+  } catch {
+    // Optional bridge hook
+  }
+}
+
+export function readNativeSln3Ready(): boolean {
+  try {
+    return Boolean(window.PiligrimNative?.isSln3Ready?.());
+  } catch {
+    return false;
   }
 }
 
@@ -90,11 +120,13 @@ export function parseNativeVpnStatus(rawInput: string | null | undefined): Parse
 
   if (upper.startsWith('CONNECTED')) {
     const ipMatch = raw.match(/\(([^)]+)\)/);
-    const routeLabel = upper.includes('SLN-2')
-      ? 'SLN-2'
-      : upper.includes('SLN-1')
-        ? 'SLN-1'
-        : undefined;
+    const routeLabel = upper.includes('SLN-3')
+      ? 'SLN-3'
+      : upper.includes('SLN-2')
+        ? 'SLN-2'
+        : upper.includes('SLN-1')
+          ? 'SLN-1'
+          : undefined;
     return {
       connState: 'connected',
       routeLabel,

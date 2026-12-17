@@ -40,6 +40,7 @@ import type {
   ConnectionState,
   LinkedDevice,
   PlanTier,
+  ProtocolMode,
   SplitAppItem,
   UserSettings,
 } from './types/piligrim';
@@ -180,7 +181,7 @@ export default function App() {
   const [selectedPlanId, setSelectedPlanId] = useState('plan-400');
   const [devices, setDevices] = useState<LinkedDevice[]>(() => detectCurrentDevices());
   const [apps, setApps] = useState<SplitAppItem[]>(INITIAL_APPS);
-  const [protocolMode, setProtocolMode] = useState<'Авто' | 'Резерв'>('Авто');
+  const [protocolMode, setProtocolMode] = useState<ProtocolMode>('Авто');
   const [settings, setSettings] = useState<UserSettings>({
     killSwitch: true,
   });
@@ -371,7 +372,7 @@ export default function App() {
     });
   };
 
-  const handleProtocolModeChange = (mode: 'Авто' | 'Резерв') => {
+  const handleProtocolModeChange = (mode: ProtocolMode) => {
     triggerNativeHaptic();
     setProtocolMode(mode);
     syncNativeRouteMode(mode);

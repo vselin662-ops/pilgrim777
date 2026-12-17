@@ -4,6 +4,13 @@ export type AppLanguage = 'ru' | 'en';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 
+export type ProtocolMode =
+  | 'Авто'
+  | 'SLN-3 UDP'
+  | 'SLN-3 Split-16K'
+  | 'SLN-3 Bridge/TURN'
+  | 'Резерв';
+
 export interface VerseStudyPack {
   summary: string;
   historicalContext: string;

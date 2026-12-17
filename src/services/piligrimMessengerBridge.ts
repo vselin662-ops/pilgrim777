@@ -30,8 +30,8 @@ function resolveRelayBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
     const isAndroidAssets = host === 'appassets.androidplatform.net';
-    const isPreviewSandbox = host.endsWith('.run.app') || host.includes('localhost') || host === '127.0.0.1';
-    if (window.location.protocol === 'https:' && !isAndroidAssets && !isPreviewSandbox) {
+    const isFileProtocol = window.location.protocol === 'file:';
+    if (!isAndroidAssets && !isFileProtocol && window.location.origin.startsWith('http')) {
       return `${window.location.origin}/relay`;
     }
   }
@@ -83,25 +83,30 @@ export function resolveMyCryptoId(): string {
 async function fetchWithTimeout(
   url: string,
   init?: RequestInit,
-  timeoutMs = 3200
+  timeoutMs = 3500
 ): Promise<Response | null> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
-  const isStrictHttpsPreview =
+  const isMixedContentBlocked =
     window.location.protocol === 'https:' &&
     window.location.hostname !== 'appassets.androidplatform.net' &&
-    !window.location.hostname.includes('localhost');
-  if (isStrictHttpsPreview && url.startsWith('http://')) {
+    !window.location.hostname.includes('localhost') &&
+    url.startsWith('http://');
+  if (isMixedContentBlocked) {
     return null;
   }
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers: Record<string, string> = {};
+    if (!(init?.body instanceof Blob) && !(init?.body instanceof ArrayBuffer) && !(init?.body instanceof Uint8Array)) {
+      headers['Content-Type'] = 'application/json';
+    }
     return await fetch(url, {
       ...init,
       signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
+        ...headers,
         ...(init?.headers ?? {}),
       },
     });
@@ -112,27 +117,58 @@ async function fetchWithTimeout(
   }
 }
 
+export async function checkRelayHealth(): Promise<{ ok: boolean; mode?: string }> {
+  const resp = await fetchWithTimeout(`${MESSENGER_RELAY_BASE_URL}/health`, undefined, 2500);
+  if (!resp || !resp.ok) return { ok: false };
+  try {
+    const data = (await resp.json()) as { ok?: boolean; mode?: string };
+    return { ok: Boolean(data?.ok), mode: typeof data?.mode === 'string' ? data.mode : undefined };
+  } catch {
+    return { ok: true };
+  }
+}
+
+export async function uploadRelayMedia(blob: Blob): Promise<string | null> {
+  if (!blob || blob.size === 0 || blob.size > 25 * 1024 * 1024) return null;
+  const resp = await fetchWithTimeout(
+    `${MESSENGER_RELAY_BASE_URL}/media`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: blob,
+    },
+    18_000
+  );
+  if (!resp || !resp.ok) return null;
+  try {
+    const data = (await resp.json()) as { file_id?: unknown };
+    if (typeof data?.file_id === 'string' && /^[0-9a-f]{32}$/i.test(data.file_id)) {
+      return data.file_id.toLowerCase();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function resolveRelayMediaUrl(
+  fileId: string,
+  fileName?: string,
+  mimeType?: string
+): string {
+  const params = new URLSearchParams();
+  if (fileName) params.set('name', fileName);
+  if (mimeType) params.set('mime', mimeType);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return `${MESSENGER_RELAY_BASE_URL}/media/${encodeURIComponent(fileId)}${qs}`;
+}
+
 export async function dispatchEncryptedMessage(
   fromId: string,
   toId: string,
   payloadText: string
 ): Promise<'native' | 'relay' | 'local'> {
-  if (isNativeMessengerAvailable()) {
-    try {
-      if (typeof window.PiligrimMessenger?.sendMessage === 'function') {
-        window.PiligrimMessenger.sendMessage(toId, payloadText);
-        return 'native';
-      }
-      if (typeof window.PiligrimMessenger?.send === 'function') {
-        window.PiligrimMessenger.send(toId, payloadText);
-        return 'native';
-      }
-    } catch {
-      // Fallback to REST if native call throws
-    }
-  }
-
-  // Matches /opt/sln3_messenger/server.py POST /send: {"to", "from", "kind", "blob"}
+  // Prefer direct HTTP POST so we know actual relay delivery status; fall back to native bridge if fetch fails
   const resp = await fetchWithTimeout(`${MESSENGER_RELAY_BASE_URL}/send`, {
     method: 'POST',
     body: JSON.stringify({
@@ -145,6 +181,22 @@ export async function dispatchEncryptedMessage(
   if (resp && resp.ok) {
     return 'relay';
   }
+
+  if (isNativeMessengerAvailable()) {
+    try {
+      if (typeof window.PiligrimMessenger?.sendMessage === 'function') {
+        window.PiligrimMessenger.sendMessage(toId, payloadText);
+        return 'native';
+      }
+      if (typeof window.PiligrimMessenger?.send === 'function') {
+        window.PiligrimMessenger.send(toId, payloadText);
+        return 'native';
+      }
+    } catch {
+      // ignore native bridge error
+    }
+  }
+
   return 'local';
 }
 
@@ -206,42 +258,52 @@ export interface GeneralRelayItem {
   ts: string;
 }
 
-export async function pollGeneralChatRelay(sinceId: number): Promise<GeneralRelayItem[]> {
+export async function pollGeneralChatRelayWithStatus(sinceId: number): Promise<{
+  ok: boolean;
+  items: GeneralRelayItem[];
+}> {
   const resp = await fetchWithTimeout(
     `${MESSENGER_RELAY_BASE_URL}/general?since=${encodeURIComponent(String(sinceId))}`
   );
-  if (!resp || !resp.ok) return [];
+  if (!resp || !resp.ok) return { ok: false, items: [] };
   try {
     const data = await resp.json();
     if (Array.isArray(data?.items)) {
-      return data.items.filter(
-        (it: unknown): it is GeneralRelayItem =>
-          typeof it === 'object' &&
-          it !== null &&
-          typeof (it as GeneralRelayItem).id === 'number' &&
-          typeof (it as GeneralRelayItem).from === 'string' &&
-          typeof (it as GeneralRelayItem).blob === 'string'
-      );
+      return {
+        ok: true,
+        items: data.items.filter(
+          (it: unknown): it is GeneralRelayItem =>
+            typeof it === 'object' &&
+            it !== null &&
+            typeof (it as GeneralRelayItem).id === 'number' &&
+            typeof (it as GeneralRelayItem).from === 'string' &&
+            typeof (it as GeneralRelayItem).blob === 'string'
+        ),
+      };
     }
+    return { ok: true, items: [] };
   } catch {
-    return [];
+    return { ok: false, items: [] };
   }
-  return [];
 }
 
-export async function pollRelayMessages(
-  myId: string
-): Promise<Array<{ fromId: string; text: string }>> {
-  // Matches /opt/sln3_messenger/server.py GET /poll?uid=
+export async function pollGeneralChatRelay(sinceId: number): Promise<GeneralRelayItem[]> {
+  const res = await pollGeneralChatRelayWithStatus(sinceId);
+  return res.items;
+}
+
+export async function pollRelayMessagesWithStatus(myId: string): Promise<{
+  ok: boolean;
+  items: Array<{ fromId: string; text: string }>;
+}> {
   const resp = await fetchWithTimeout(
     `${MESSENGER_RELAY_BASE_URL}/poll?uid=${encodeURIComponent(myId)}`
   );
-  if (!resp || !resp.ok) return [];
+  if (!resp || !resp.ok) return { ok: false, items: [] };
   try {
     const data = await resp.json();
-    // Primary server.py format: { items: [{ from, kind, blob, ts }] }
     if (Array.isArray(data?.items)) {
-      return data.items
+      const parsed = data.items
         .map((item: unknown) => {
           if (typeof item !== 'object' || item === null) return null;
           const rec = item as { from?: unknown; blob?: unknown; text?: unknown };
@@ -256,22 +318,32 @@ export async function pollRelayMessages(
           return { fromId, text };
         })
         .filter((x: { fromId: string; text: string } | null): x is { fromId: string; text: string } => x !== null);
+      return { ok: true, items: parsed };
     }
-    // Legacy format fallback: { messages: [{ fromId, text }] }
     if (Array.isArray(data?.messages)) {
-      return data.messages.filter((m: unknown): m is { fromId: string; text: string } => {
-        return (
-          typeof m === 'object' &&
-          m !== null &&
-          typeof (m as { fromId?: unknown }).fromId === 'string' &&
-          typeof (m as { text?: unknown }).text === 'string'
-        );
-      });
+      return {
+        ok: true,
+        items: data.messages.filter((m: unknown): m is { fromId: string; text: string } => {
+          return (
+            typeof m === 'object' &&
+            m !== null &&
+            typeof (m as { fromId?: unknown }).fromId === 'string' &&
+            typeof (m as { text?: unknown }).text === 'string'
+          );
+        }),
+      };
     }
+    return { ok: true, items: [] };
   } catch {
-    return [];
+    return { ok: false, items: [] };
   }
-  return [];
+}
+
+export async function pollRelayMessages(
+  myId: string
+): Promise<Array<{ fromId: string; text: string }>> {
+  const res = await pollRelayMessagesWithStatus(myId);
+  return res.items;
 }
 
 export function normalizeHandle(raw: string): string {

@@ -42,6 +42,8 @@ class MainActivity : Activity() {
         const val KEY_SERVER_IP = "server_ip"
         const val KEY_PSK_SLN1 = "psk_sln1"
         const val KEY_PSK_SLN2 = "psk_sln2"
+        const val KEY_PSK_SLN3 = "psk_sln3"
+        const val KEY_SLN3_BRIDGE = "sln3_bridge"
         const val KEY_PSK_SLN1_PUB = "psk_sln1_pub"
         const val KEY_SLN1_PORT = "sln1_port"
         const val KEY_ROUTE_MODE = "route_mode"
@@ -407,11 +409,32 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setRouteMode(mode: String) {
-            val normalized = if (mode == "backup") "backup" else "auto"
+            val normalized = when (mode) {
+                "sln3_udp", "sln3_split", "sln3_turn", "backup" -> mode
+                else -> "auto"
+            }
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_ROUTE_MODE, normalized)
                 .apply()
+        }
+
+        @JavascriptInterface
+        fun setSln3Config(cred: String, bridgeEndpoint: String) {
+            val editor = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            val cleanCred = cred.trim()
+            if (cleanCred.isNotEmpty()) {
+                editor.putString(KEY_PSK_SLN3, cleanCred)
+            }
+            editor.putString(KEY_SLN3_BRIDGE, bridgeEndpoint.trim())
+            editor.apply()
+        }
+
+        @JavascriptInterface
+        fun isSln3Ready(): Boolean {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val hasCred = prefs.getString(KEY_PSK_SLN3, "")?.trim().orEmpty().contains(':')
+            return Sln3Core.isAvailable() && hasCred
         }
 
         @JavascriptInterface

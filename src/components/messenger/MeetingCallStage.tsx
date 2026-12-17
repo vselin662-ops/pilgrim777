@@ -26,6 +26,7 @@ import {
   acquireLocalMedia,
   createVoiceActivityMonitor,
   emitRtcSignal,
+  loadDynamicRtcConfig,
   replacePeerVideoTrack,
   RTC_CONFIG,
   startScreenShareStream,
@@ -33,6 +34,7 @@ import {
   subscribeIncomingRtcSignals,
   subscribeLocalRtcSignals,
 } from '../../services/piligrimCallEngine';
+import { buildGuestCallInviteUrl } from '../../services/piligrimMessengerBridge';
 import type {
   CallParticipantTile,
   MeetingChatEntry,
@@ -169,14 +171,24 @@ export function MeetingCallStage({
   const [unreadChat, setUnreadChat] = useState(0);
   const [inviteIdInput, setInviteIdInput] = useState('');
   const [inviteFeedback, setInviteFeedback] = useState<string | null>(null);
+  const [peerConnStatus, setPeerConnStatus] = useState<'waiting' | 'connecting' | 'connected' | 'failed'>('waiting');
 
+  const rtcConfigRef = useRef<RTCConfiguration>(RTC_CONFIG);
   const pcMapRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
+  const remoteCountRef = useRef(0);
+  remoteCountRef.current = Object.keys(remotePeers).length;
   const secondsRef = useRef(0);
   const stateRef = useRef({ micOn, camOn, handRaised, screenSharing });
   stateRef.current = { micOn, camOn, handRaised, screenSharing };
+
+  useEffect(() => {
+    void loadDynamicRtcConfig().then((cfg) => {
+      rtcConfigRef.current = cfg;
+    });
+  }, []);
 
   useEffect(() => {
     localStreamRef.current = localStream;
@@ -297,8 +309,9 @@ export function MeetingCallStage({
         return existing;
       }
 
-      const pc = new RTCPeerConnection(RTC_CONFIG);
+      const pc = new RTCPeerConnection(rtcConfigRef.current);
       pcMapRef.current.set(peerId, pc);
+      setPeerConnStatus((curr) => (curr === 'connected' ? curr : 'connecting'));
 
       const streamToSend = localStreamRef.current;
       if (streamToSend) {
@@ -350,8 +363,18 @@ export function MeetingCallStage({
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (pc.connectionState === 'connected') {
+          setPeerConnStatus('connected');
+        } else if (pc.connectionState === 'connecting') {
+          setPeerConnStatus((curr) => (curr === 'connected' ? curr : 'connecting'));
+        } else if (pc.connectionState === 'failed') {
           pcMapRef.current.delete(peerId);
+          setPeerConnStatus(pcMapRef.current.size > 0 ? 'connected' : 'failed');
+        } else if (pc.connectionState === 'closed') {
+          pcMapRef.current.delete(peerId);
+          if (pcMapRef.current.size === 0) {
+            setPeerConnStatus('waiting');
+          }
         }
       };
 
@@ -582,18 +605,35 @@ export function MeetingCallStage({
       micOn: true,
     });
 
+    let retryCount = 0;
+    let inviteRetryTimer: number | null = null;
     if (invitePeerId && invitePeerId !== myId) {
-      emitRtcSignal({
-        type: 'invite',
-        meetingId,
-        fromId: myId,
-        fromName: myName,
-        toId: invitePeerId,
-        isVideo: initialVideo,
-      });
+      const sendInvite = () => {
+        emitRtcSignal({
+          type: 'invite',
+          meetingId,
+          fromId: myId,
+          fromName: myName,
+          toId: invitePeerId,
+          isVideo: initialVideo,
+        });
+      };
+      sendInvite();
+      inviteRetryTimer = window.setInterval(() => {
+        retryCount += 1;
+        if (retryCount >= 6 || remoteCountRef.current > 0) {
+          if (inviteRetryTimer !== null) {
+            window.clearInterval(inviteRetryTimer);
+            inviteRetryTimer = null;
+          }
+          return;
+        }
+        sendInvite();
+      }, 4000);
     }
 
     return () => {
+      if (inviteRetryTimer !== null) window.clearInterval(inviteRetryTimer);
       unsubLocal();
       unsubExternal();
       emitRtcSignal({
@@ -704,8 +744,8 @@ export function MeetingCallStage({
   };
 
   const handleCopyInvite = () => {
-    const text = `Код встречи НА ГРАНИ: ${meetingId}`;
-    navigator.clipboard?.writeText(text).catch(() => {});
+    const url = buildGuestCallInviteUrl(meetingId, myName);
+    navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedCode(true);
     window.setTimeout(() => setCopiedCode(false), 1800);
   };
@@ -921,8 +961,27 @@ export function MeetingCallStage({
                 {formatTimer(seconds)}
               </span>
             </div>
-            <div className="text-[11px] text-[#8C8881] truncate">
-              НА ГРАНИ · <span className="font-mono text-[#C9A84C]">{meetingId}</span>
+            <div className="text-[11px] text-[#8C8881] truncate flex items-center gap-1.5">
+              <span>НА ГРАНИ ·</span>
+              <span className="font-mono text-[#C9A84C]">{meetingId}</span>
+              <span>·</span>
+              <span
+                className={
+                  peerConnStatus === 'connected'
+                    ? 'text-emerald-400'
+                    : peerConnStatus === 'failed'
+                      ? 'text-rose-400'
+                      : 'text-[#B5AEA2]'
+                }
+              >
+                {peerConnStatus === 'connected'
+                  ? 'На связи'
+                  : peerConnStatus === 'connecting'
+                    ? 'Соединение...'
+                    : peerConnStatus === 'failed'
+                      ? 'Проверьте сеть / TURN'
+                      : 'Ожидание собеседника...'}
+              </span>
             </div>
           </div>
         </div>

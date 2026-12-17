@@ -28,16 +28,18 @@ export const STREAM_BITRATE_PRESETS: Record<
 
 async function streamFetch(path: string, init?: RequestInit): Promise<Response | null> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
-  const isStrictHttpsPreview =
+  const targetUrl = `${MESSENGER_RELAY_BASE_URL}${path}`;
+  const isMixedContentBlocked =
     window.location.protocol === 'https:' &&
     window.location.hostname !== 'appassets.androidplatform.net' &&
-    !window.location.hostname.includes('localhost');
-  if (isStrictHttpsPreview) return null;
+    !window.location.hostname.includes('localhost') &&
+    targetUrl.startsWith('http://');
+  if (isMixedContentBlocked) return null;
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 3500);
   try {
-    return await fetch(`${MESSENGER_RELAY_BASE_URL}${path}`, {
+    return await fetch(targetUrl, {
       ...init,
       signal: controller.signal,
       headers: {

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   acquireLocalMedia,
+  loadDynamicRtcConfig,
   RTC_CONFIG,
   startScreenShareStream,
   stopMediaStream,
@@ -119,6 +120,7 @@ export function StreamStageModal({
   const [chatDraft, setChatDraft] = useState('');
   const [floatingReactions, setFloatingReactions] = useState<FloatingReaction[]>([]);
 
+  const rtcConfigRef = useRef<RTCConfiguration>(RTC_CONFIG);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const viewerPeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -132,6 +134,12 @@ export function StreamStageModal({
   // Keep latest callback ref clean
   const streamRef = useRef(stream);
   streamRef.current = stream;
+
+  useEffect(() => {
+    void loadDynamicRtcConfig().then((cfg) => {
+      rtcConfigRef.current = cfg;
+    });
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
@@ -376,7 +384,7 @@ export function StreamStageModal({
             viewerPeersRef.current.delete(sig.fromId);
           }
 
-          const pc = new RTCPeerConnection(RTC_CONFIG);
+          const pc = new RTCPeerConnection(rtcConfigRef.current);
           viewerPeersRef.current.set(sig.fromId, pc);
           setViewerCount(Math.max(1, viewerPeersRef.current.size + 1));
 
@@ -478,7 +486,7 @@ export function StreamStageModal({
           if (viewerPcRef.current) {
             viewerPcRef.current.close();
           }
-          const pc = new RTCPeerConnection(RTC_CONFIG);
+          const pc = new RTCPeerConnection(rtcConfigRef.current);
           viewerPcRef.current = pc;
 
           pc.ontrack = (ev) => {

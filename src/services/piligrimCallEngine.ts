@@ -1,5 +1,6 @@
 import {
   dispatchEncryptedMessage,
+  MESSENGER_RELAY_BASE_URL,
   sendGeneralChatRelay,
 } from './piligrimMessengerBridge';
 import type { RtcSignalPayload } from '../types/messenger';
@@ -10,6 +11,30 @@ export const RTC_CONFIG: RTCConfiguration = {
     { urls: 'stun:stun1.l.google.com:19302' },
   ],
 };
+
+let cachedIceConfig: RTCConfiguration | null = null;
+
+export async function loadDynamicRtcConfig(): Promise<RTCConfiguration> {
+  if (cachedIceConfig) return cachedIceConfig;
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return RTC_CONFIG;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 2200);
+  try {
+    const resp = await fetch(`${MESSENGER_RELAY_BASE_URL}/ice`, { signal: controller.signal });
+    if (resp.ok) {
+      const data = (await resp.json()) as { iceServers?: unknown };
+      if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+        cachedIceConfig = { iceServers: data.iceServers as RTCIceServer[] };
+        return cachedIceConfig;
+      }
+    }
+  } catch {
+    // Fall back to default STUN servers
+  } finally {
+    window.clearTimeout(timer);
+  }
+  return RTC_CONFIG;
+}
 
 const RTC_BROADCAST_CHANNEL = 'piligrim_rtc_signal_v1';
 

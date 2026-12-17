@@ -1,19 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CalendarPlus,
   Check,
   Copy,
   Gift,
+  Loader2,
   Mail,
-  MessageCircle,
-  Phone,
   Send,
   ShieldCheck,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
+import { SUPPORT_CONTACTS } from '../data/appSupportKnowledge';
+import { askSupportAi } from '../services/supportAiService';
 import type { AppLanguage, SupportMessage } from '../types/piligrim';
 
 interface AmbassadorSupportSheetProps {
@@ -25,14 +26,19 @@ interface AmbassadorSupportSheetProps {
 
 const UNIFIED_TARIFF_RUB = 400;
 
-const INITIAL_MESSAGES: SupportMessage[] = [
-  {
-    id: 'm-1',
-    sender: 'support',
-    text: 'Здравствуйте. Напишите сюда или выберите удобный канал связи — ответим по подключению, оплате или партнёрству.',
-    time: 'Сейчас',
-  },
-];
+function getInitialSupportMessages(lang: AppLanguage): SupportMessage[] {
+  return [
+    {
+      id: 'm-1',
+      sender: 'support',
+      text:
+        lang === 'en'
+          ? 'Hello! I am the PILIGRIM & NA GRANI technical support assistant. Ask how to configure VPN, live streams, video calls, plans, or any app feature — or contact @Selin777ru / Email below.'
+          : 'Здравствуйте! Я технический ассистент PILIGRIM и мессенджера «НА ГРАНИ». Спросите, как настроить любой раздел (например, прямые эфиры, видеовстречи, VPN или исключения) — дам пошаговую инструкцию.',
+      time: lang === 'en' ? 'Now' : 'Сейчас',
+    },
+  ];
+}
 
 export function AmbassadorSupportSheet({
   open,
@@ -58,12 +64,26 @@ export function AmbassadorSupportSheet({
   const [activeFriends, setActiveFriends] = useState(7);
   const [bonusDays, setBonusDays] = useState(21);
   const [payoutOpen, setPayoutOpen] = useState(false);
-  const [payoutTarget, setPayoutTarget] = useState('+7 967 238-77-70 · СБП');
+  const [payoutTarget, setPayoutTarget] = useState('+7 ... · СБП');
   const [payoutDone, setPayoutDone] = useState(false);
 
-  const [messages, setMessages] = useState<SupportMessage[]>(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState<SupportMessage[]>(() => getInitialSupportMessages(lang));
   const [draft, setDraft] = useState('');
+  const [isReplying, setIsReplying] = useState(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const sessionIdRef = useRef<string>(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `sup-${crypto.randomUUID()}`
+      : `sup-${Date.now().toString(36)}`
+  );
+
+  useEffect(() => {
+    if (open && sheetTab === 'support' && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [open, sheetTab, messages, isReplying]);
 
   const partnerPct = friendsCount >= 50 ? 15 : 10;
   const projectedMonthlyRub = useMemo(
@@ -100,63 +120,80 @@ export function AmbassadorSupportSheet({
     window.setTimeout(() => setPayoutDone(false), 3200);
   };
 
-  const handleSendMessage = (e?: React.FormEvent, preset?: string) => {
+  const handleSendMessage = async (e?: React.FormEvent, preset?: string) => {
     e?.preventDefault();
     const text = (preset ?? draft).trim();
-    if (!text) return;
-    const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, sender: 'user', text, time: now },
-      {
-        id: `s-${Date.now() + 1}`,
-        sender: 'support',
-        text: 'Сообщение добавлено. Нажмите любую кнопку ниже (МАКС, Telegram, WhatsApp или Почта), чтобы отправить обращение напрямую.',
-        time: now,
-      },
-    ]);
+    if (!text || isReplying) return;
+    const now = new Date().toLocaleTimeString(isEn ? 'en-US' : 'ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const userMsg: SupportMessage = {
+      id: `u-${Date.now()}`,
+      sender: 'user',
+      text,
+      time: now,
+    };
+    const historySnapshot = [...messages];
+    setMessages((prev) => [...prev, userMsg]);
+    setSupportError(null);
     if (!preset) setDraft('');
+    setIsReplying(true);
+
+    try {
+      const replyText = await askSupportAi({
+        message: text,
+        history: historySnapshot,
+        sessionId: sessionIdRef.current,
+        lang,
+      });
+      const replyTime = new Date().toLocaleTimeString(isEn ? 'en-US' : 'ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `s-${Date.now() + 1}`,
+          sender: 'support',
+          text: replyText,
+          time: replyTime,
+        },
+      ]);
+    } catch (err: unknown) {
+      const errText =
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to reach support assistant.'
+            : 'Не удалось получить ответ поддержки.';
+      setSupportError(errText);
+    } finally {
+      setIsReplying(false);
+    }
   };
 
   const latestUserText =
     [...messages].reverse().find((m) => m.sender === 'user')?.text ??
-    'Здравствуйте! Хочу стать партнёром Pilgrim.';
+    'Здравствуйте! Обращение в поддержку Pilgrim.';
   const encodedMsg = encodeURIComponent(latestUserText);
 
   const contacts = [
     {
-      id: 'max',
-      name: 'МАКС',
-      value: '+7 967 238-77-70',
-      rawCopy: '89672387770',
-      href: 'tel:+79672387770',
-      actionLabel: isEn ? 'Call' : 'Открыть',
-      icon: Phone,
-    },
-    {
       id: 'tg',
       name: 'Telegram',
-      value: '+7 967 238-77-70',
-      rawCopy: '+79672387770',
-      href: 'https://t.me/+79672387770',
+      value: SUPPORT_CONTACTS.telegramHandle,
+      rawCopy: SUPPORT_CONTACTS.telegramHandle,
+      href: `${SUPPORT_CONTACTS.telegramUrl}?text=${encodedMsg}`,
       actionLabel: isEn ? 'Message' : 'Написать',
       icon: Send,
     },
     {
-      id: 'wa',
-      name: 'WhatsApp',
-      value: '+7 967 238-77-70',
-      rawCopy: '+79672387770',
-      href: `https://wa.me/79672387770?text=${encodedMsg}`,
-      actionLabel: isEn ? 'Message' : 'Написать',
-      icon: MessageCircle,
-    },
-    {
       id: 'mail',
       name: isEn ? 'Email' : 'Почта',
-      value: 'vselin662@gmail.com',
-      rawCopy: 'vselin662@gmail.com',
-      href: `mailto:vselin662@gmail.com?subject=${encodeURIComponent('Pilgrim — обращение')}&body=${encodedMsg}`,
+      value: SUPPORT_CONTACTS.email,
+      rawCopy: SUPPORT_CONTACTS.email,
+      href: `mailto:${SUPPORT_CONTACTS.email}?subject=${encodeURIComponent('Pilgrim — обращение')}&body=${encodedMsg}`,
       actionLabel: isEn ? 'Email' : 'Написать',
       icon: Mail,
     },
@@ -482,7 +519,10 @@ export function AmbassadorSupportSheet({
                   {isEn ? 'Support & Direct Contact' : 'Чат с поддержкой'}
                 </h2>
 
-                <div className="p-3.5 rounded-2xl bg-[#0F131E] border border-white/[0.08] space-y-2.5 max-h-52 overflow-y-auto">
+                <div
+                  ref={chatScrollRef}
+                  className="p-3.5 rounded-2xl bg-[#0F131E] border border-white/[0.08] space-y-2.5 max-h-64 overflow-y-auto"
+                >
                   {messages.map((msg) => (
                     <div
                       key={msg.id}
@@ -491,7 +531,7 @@ export function AmbassadorSupportSheet({
                       }`}
                     >
                       <div
-                        className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                        className={`max-w-[90%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
                           msg.sender === 'user'
                             ? 'bg-[#D6B87C] text-[#090B10] font-medium'
                             : 'bg-[#171C2B] text-[#EAE4D8]'
@@ -502,19 +542,48 @@ export function AmbassadorSupportSheet({
                       <span className="text-[10px] text-[#7D8599] mt-1 px-1">{msg.time}</span>
                     </div>
                   ))}
+                  {isReplying && (
+                    <div className="flex items-start">
+                      <div className="px-3.5 py-2.5 rounded-2xl bg-[#171C2B] text-[#C9A84C] text-xs inline-flex items-center gap-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>
+                          {isEn ? 'Preparing step-by-step guide...' : 'Подбираю пошаговую инструкцию...'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
+                {supportError && (
+                  <div
+                    role="alert"
+                    className="px-3.5 py-2.5 rounded-xl bg-rose-950/50 border border-rose-500/35 text-xs text-rose-200 leading-relaxed"
+                  >
+                    {supportError}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-1.5">
-                  {[
-                    'Помогите с подключением',
-                    'Хочу стать амбассадором',
-                    'Вопрос по оплате',
-                  ].map((q) => (
+                  {(isEn
+                    ? [
+                        'How to start a live stream?',
+                        'How to share a guest video call link?',
+                        'VPN setup & app exceptions',
+                        '400 ₽ plan & ambassador rewards',
+                      ]
+                    : [
+                        'Как запустить прямой эфир в «НА ГРАНИ»?',
+                        'Как создать гостевую видеовстречу?',
+                        'Настройка VPN и исключений',
+                        'Тариф 400 ₽ и амбассадоры',
+                      ]
+                  ).map((q) => (
                     <button
                       key={q}
                       type="button"
+                      disabled={isReplying}
                       onClick={() => handleSendMessage(undefined, q)}
-                      className="min-h-[36px] px-3 py-1 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer"
+                      className="min-h-[36px] px-3 py-1 rounded-xl bg-[#121726] hover:bg-[#1A2135] disabled:opacity-50 border border-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer text-left"
                     >
                       {q}
                     </button>
@@ -525,16 +594,26 @@ export function AmbassadorSupportSheet({
                   <input
                     type="text"
                     value={draft}
+                    disabled={isReplying}
                     onChange={(e) => setDraft(e.target.value)}
-                    placeholder={isEn ? 'Write a message...' : 'Напишите ваш вопрос...'}
+                    placeholder={
+                      isEn
+                        ? 'Ask how to set up any feature...'
+                        : 'Спросите, как настроить эфир, звонок или VPN...'
+                    }
                     aria-label={isEn ? 'Support message' : 'Сообщение в поддержку'}
-                    className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.1] text-xs text-[#F4EFE6] placeholder:text-[#666E80] focus:outline-none focus:border-[#D6B87C]"
+                    className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.1] text-xs text-[#F4EFE6] placeholder:text-[#666E80] focus:outline-none focus:border-[#D6B87C] disabled:opacity-60"
                   />
                   <button
                     type="submit"
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    disabled={isReplying || !draft.trim()}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-50 text-[#090B10] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    {isReplying ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
                     {isEn ? 'Send' : 'Отправить'}
                   </button>
                 </form>
@@ -542,7 +621,7 @@ export function AmbassadorSupportSheet({
 
               <div className="space-y-2.5 pt-1">
                 <div className="text-xs font-medium text-[#A8A095]">
-                  {isEn ? 'Direct channels' : 'Прямые контакты поддержки и партнёрства'}
+                  {isEn ? 'Direct support channels' : 'Прямая связь с автором и поддержкой'}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {contacts.map((c) => {

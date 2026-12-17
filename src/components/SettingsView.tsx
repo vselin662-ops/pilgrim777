@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, FileText, ShieldCheck, X } from 'lucide-react';
 import { EngineeringView } from './EngineeringView';
-import type { AppLanguage, SplitAppItem, UserSettings } from '../types/piligrim';
+import type { AppLanguage, ProtocolMode, SplitAppItem, UserSettings } from '../types/piligrim';
 
 interface SettingsViewProps {
   lang: AppLanguage;
@@ -10,8 +10,8 @@ interface SettingsViewProps {
   onToggleSetting: (key: keyof UserSettings) => void;
   apps: SplitAppItem[];
   onToggleAppBypass: (id: string) => void;
-  protocolMode: 'Авто' | 'Резерв';
-  onChangeProtocolMode: (mode: 'Авто' | 'Резерв') => void;
+  protocolMode: ProtocolMode;
+  onChangeProtocolMode: (mode: ProtocolMode) => void;
 }
 
 export function SettingsView({

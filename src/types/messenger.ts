@@ -148,6 +148,8 @@ export interface MediaAttachmentMeta {
   durationSec?: number;
   thumbnailDataUrl?: string;
   objectUrl?: string;
+  mediaFileId?: string;
+  mediaMimeType?: string;
   e2eeKeyHint: string;
 }
 
@@ -165,6 +167,8 @@ export interface ChatMessage {
   media?: MediaAttachmentMeta;
   voiceDurationSec?: number;
   voiceAudioDataUrl?: string;
+  voiceMediaFileId?: string;
+  voiceMimeType?: string;
   quorumRequestId?: string;
   scriptureRef?: ScriptureSyncPayload;
   deliveredAck?: boolean;
@@ -260,6 +264,8 @@ export interface TempleCampaign {
 }
 
 export interface BridgeIncomingEnvelope {
+  msgId?: string;
+  chatScope?: 'general' | 'dm';
   kind?: string;
   roomId?: string;
   text?: string;
@@ -269,6 +275,8 @@ export interface BridgeIncomingEnvelope {
   targetRoomId?: string;
   voiceDurationSec?: number;
   voiceAudioDataUrl?: string;
+  voiceMediaFileId?: string;
+  voiceMimeType?: string;
   media?: MediaAttachmentMeta;
   signal?: RtcSignalPayload;
   streamSignal?: StreamSignalPayload;
