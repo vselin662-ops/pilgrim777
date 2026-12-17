@@ -302,26 +302,41 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isSln3HexCred(cred: String): Boolean {
+        val colon = cred.indexOf(':')
+        if (colon <= 0) return false
+        val idPart = cred.substring(0, colon).trim()
+        val hexPart = cred.substring(colon + 1).trim()
+        return idPart.toIntOrNull()?.let { it > 0 } == true &&
+            hexPart.length == 64 &&
+            hexPart.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    }
+
     private fun saveVpnInviteCode(code: String): Boolean {
         val raw = code.trim()
         val parts = raw.split('|', limit = 2)
         val ip = if (parts.size == 2 && parts[0].trim().isNotEmpty()) parts[0].trim() else "37.18.102.64"
         val cred = if (parts.size == 2) parts[1].trim() else raw
         if (ip.isEmpty() || !cred.contains(':')) return false
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_SERVER_IP, ip)
-            .putString(KEY_PSK_SLN1, cred)
-            .putString(KEY_PSK_SLN2, cred)
-            .apply()
+        if (isSln3HexCred(cred)) {
+            editor.putString(KEY_PSK_SLN3, cred)
+        } else {
+            editor.putString(KEY_PSK_SLN1, cred)
+            editor.putString(KEY_PSK_SLN2, cred)
+        }
+        editor.apply()
         return true
     }
 
     private fun hasSavedVpnKey(): Boolean {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val srv = prefs.getString(KEY_SERVER_IP, "")?.trim().orEmpty()
-        val cred = prefs.getString(KEY_PSK_SLN2, "")?.trim().orEmpty()
-        return srv.isNotEmpty() && cred.contains(':')
+        val cred2 = prefs.getString(KEY_PSK_SLN2, "")?.trim().orEmpty()
+        val cred3 = prefs.getString(KEY_PSK_SLN3, "")?.trim().orEmpty()
+        return (srv.isNotEmpty() && cred2.contains(':')) || cred3.contains(':')
     }
 
     private fun promptVpnKeyDialog(startAfterSave: Boolean) {
@@ -330,12 +345,12 @@ class MainActivity : Activity() {
             setPadding(48, 32, 48, 16)
         }
         val inp = android.widget.EditText(this).apply {
-            hint = "37.18.102.64|2:..."
+            hint = "37.18.102.64|2:... или id:hex"
         }
         box.addView(inp)
         android.app.AlertDialog.Builder(this)
             .setTitle("Активация PILIGRIM VPN")
-            .setMessage("Вставьте персональный крипто-ключ доступа (IP|id:hex):")
+            .setMessage("Вставьте персональный крипто-ключ доступа (SLN-3 или SLN-2):")
             .setView(box)
             .setCancelable(true)
             .setNegativeButton("Позже", null)
@@ -421,10 +436,19 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setSln3Config(cred: String, bridgeEndpoint: String) {
-            val editor = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
             val cleanCred = cred.trim()
             if (cleanCred.isNotEmpty()) {
                 editor.putString(KEY_PSK_SLN3, cleanCred)
+                if (prefs.getString(KEY_SERVER_IP, "").isNullOrBlank()) {
+                    val hostPart = if (cleanCred.contains('|')) {
+                        cleanCred.substringBefore('|').substringBefore(':').trim().ifEmpty { "37.18.102.64" }
+                    } else {
+                        "37.18.102.64"
+                    }
+                    editor.putString(KEY_SERVER_IP, hostPart)
+                }
             }
             editor.putString(KEY_SLN3_BRIDGE, bridgeEndpoint.trim())
             editor.apply()

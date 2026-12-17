@@ -31,10 +31,21 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "[1/5] Installing build toolchain..."
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq g++ cmake make iproute2 iptables >/dev/null
+echo "[1/5] Checking build toolchain..."
+MISSING_PKGS=""
+command -v g++ >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS g++"
+command -v cmake >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS cmake"
+command -v make >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS make"
+command -v ip >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS iproute2"
+command -v iptables >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS iptables"
+if [ -n "$MISSING_PKGS" ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  # shellcheck disable=SC2086
+  apt-get install -y -qq $MISSING_PKGS >/dev/null
+else
+  echo "All build tools already installed — skipping apt-get."
+fi
 
 echo "[2/5] Building SLN-3 v3 C++20 core..."
 rm -rf "$INSTALL_DIR"

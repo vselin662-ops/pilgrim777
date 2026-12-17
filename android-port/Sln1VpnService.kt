@@ -96,10 +96,11 @@ class Sln1VpnService : VpnService() {
     private fun dial(routeMode: String): Pair<Int, String> {
         stopCores()
         val prefs = getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
-        val srv = prefs.getString(MainActivity.KEY_SERVER_IP, "")?.trim().orEmpty()
+        val rawSrv = prefs.getString(MainActivity.KEY_SERVER_IP, "")?.trim().orEmpty()
         val cred = prefs.getString(MainActivity.KEY_PSK_SLN2, "")?.trim().orEmpty()
         val hasSln3Key = prefs.getString(MainActivity.KEY_PSK_SLN3, "")?.trim().orEmpty().contains(':')
-        if (srv.isEmpty() || (cred.isEmpty() && !hasSln3Key)) return -1 to "NO_KEY"
+        if ((cred.isEmpty() && !hasSln3Key) || (rawSrv.isEmpty() && !hasSln3Key)) return -1 to "NO_KEY"
+        val srv = rawSrv.ifEmpty { "37.18.102.64" }
 
         when (routeMode) {
             "sln3_udp" -> {
