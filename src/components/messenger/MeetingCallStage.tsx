@@ -868,7 +868,7 @@ export function MeetingCallStage({
         }}
         className={`relative rounded-2xl overflow-hidden bg-[#10141E] border transition-all flex items-center justify-center cursor-pointer ${
           tile.isSpeaking
-            ? 'border-[#E5C158] ring-2 ring-[#E5C158]/70'
+            ? 'border-[#E7CFA2] ring-2 ring-[#E7CFA2]/70'
             : 'border-white/[0.08] hover:border-white/[0.16]'
         } ${compact ? 'w-32 sm:w-44 aspect-video shrink-0' : 'w-full h-full min-h-[190px]'}`}
       >
@@ -884,7 +884,7 @@ export function MeetingCallStage({
             <div
               className={`${
                 compact ? 'w-11 h-11 text-base' : 'w-20 h-20 text-2xl'
-              } rounded-full p-[1.5px] bg-gradient-to-br from-[#E5C158] to-[#7A6126]`}
+              } rounded-full p-[1.5px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648]`}
             >
               <div className="w-full h-full rounded-full bg-[#151A28] overflow-hidden flex items-center justify-center text-[#F5F2EB] font-semibold">
                 {tile.isLocal && myAvatarUrl ? (
@@ -909,13 +909,13 @@ export function MeetingCallStage({
 
         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
           {tile.handRaised && (
-            <span className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1 shadow-md">
+            <span className="px-2.5 py-1 rounded-lg bg-[#D6B87C] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1 shadow-md">
               <Hand className="w-3.5 h-3.5" />
               {!compact && <span>Рука</span>}
             </span>
           )}
           {tile.screenSharing && (
-            <span className="px-2 py-0.5 rounded-lg bg-black/75 border border-[#D4AF37]/40 text-[#E5C158] text-[11px] font-medium">
+            <span className="px-2 py-0.5 rounded-lg bg-black/75 border border-[#D6B87C]/40 text-[#E7CFA2] text-[11px] font-medium">
               Экран
             </span>
           )}
@@ -930,7 +930,7 @@ export function MeetingCallStage({
         <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
           <div className="max-w-full px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm flex items-center gap-1.5 text-xs text-[#F5F2EB]">
             {tile.micOn ? (
-              <Mic className={`w-3.5 h-3.5 shrink-0 ${tile.isSpeaking ? 'text-[#E5C158]' : 'text-[#A8A095]'}`} />
+              <Mic className={`w-3.5 h-3.5 shrink-0 ${tile.isSpeaking ? 'text-[#E7CFA2]' : 'text-[#A8A095]'}`} />
             ) : (
               <MicOff className="w-3.5 h-3.5 shrink-0 text-rose-400" />
             )}
@@ -951,7 +951,7 @@ export function MeetingCallStage({
       {/* Top Conference Header */}
       <header className="h-14 px-3 sm:px-5 bg-[#0C1018]/95 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Shield className="w-4 h-4 text-[#C9A84C] shrink-0" />
+          <Shield className="w-4 h-4 text-[#C8B99B] shrink-0" />
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="text-sm sm:text-[15px] font-semibold text-[#F5F2EB] truncate">
@@ -963,7 +963,7 @@ export function MeetingCallStage({
             </div>
             <div className="text-[11px] text-[#8C8881] truncate flex items-center gap-1.5">
               <span>НА ГРАНИ ·</span>
-              <span className="font-mono text-[#C9A84C]">{meetingId}</span>
+              <span className="font-mono text-[#C8B99B]">{meetingId}</span>
               <span>·</span>
               <span
                 className={
@@ -990,7 +990,7 @@ export function MeetingCallStage({
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="min-h-[38px] px-3 rounded-lg bg-[#141926] hover:bg-[#1B2233] border border-white/[0.08] text-xs font-medium text-[#E5C158] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="min-h-[38px] px-3 rounded-lg bg-[#141926] hover:bg-[#1B2233] border border-white/[0.08] text-xs font-medium text-[#E7CFA2] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             <span className="hidden sm:inline">{copiedCode ? 'Скопировано' : 'Пригласить'}</span>
@@ -1024,12 +1024,12 @@ export function MeetingCallStage({
           >
             {layoutMode === 'gallery' ? (
               <>
-                <Maximize2 className="w-3.5 h-3.5 text-[#C9A84C]" />
+                <Maximize2 className="w-3.5 h-3.5 text-[#C8B99B]" />
                 <span className="hidden sm:inline">Докладчик</span>
               </>
             ) : (
               <>
-                <LayoutGrid className="w-3.5 h-3.5 text-[#C9A84C]" />
+                <LayoutGrid className="w-3.5 h-3.5 text-[#C8B99B]" />
                 <span className="hidden sm:inline">Сетка</span>
               </>
             )}
@@ -1038,12 +1038,12 @@ export function MeetingCallStage({
       </header>
 
       {mediaWarning && (
-        <div className="px-4 py-2 bg-[#161923] border-b border-[#D4AF37]/25 flex items-center justify-between gap-2 text-xs text-[#E5C158] shrink-0">
+        <div className="px-4 py-2 bg-[#161923] border-b border-[#D6B87C]/25 flex items-center justify-between gap-2 text-xs text-[#E7CFA2] shrink-0">
           <span>{mediaWarning}</span>
           <button
             type="button"
             onClick={() => void initMedia(true, facingMode)}
-            className="px-2.5 py-1 rounded-md bg-[#D4AF37] text-[#080A0F] font-semibold cursor-pointer shrink-0"
+            className="px-2.5 py-1 rounded-md bg-[#D6B87C] text-[#080A0F] font-semibold cursor-pointer shrink-0"
           >
             Повторить
           </button>
@@ -1115,14 +1115,14 @@ export function MeetingCallStage({
                     <button
                       type="button"
                       onClick={handleInviteById}
-                      className="min-h-[40px] px-3 rounded-xl bg-[#D4AF37] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="min-h-[40px] px-3 rounded-xl bg-[#D6B87C] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
                       <span>Позвать</span>
                     </button>
                   </div>
                   {inviteFeedback && (
-                    <p className="text-xs text-[#E5C158]">{inviteFeedback}</p>
+                    <p className="text-xs text-[#E7CFA2]">{inviteFeedback}</p>
                   )}
                 </div>
 
@@ -1130,7 +1130,7 @@ export function MeetingCallStage({
                   {participants.map((p) => (
                     <div key={p.peerId} className="py-2.5 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-[#151A28] flex items-center justify-center text-xs font-semibold text-[#E5C158] shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-[#151A28] flex items-center justify-center text-xs font-semibold text-[#E7CFA2] shrink-0">
                           <User className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
@@ -1143,14 +1143,14 @@ export function MeetingCallStage({
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 text-[#8C8881]">
-                        {p.handRaised && <Hand className="w-4 h-4 text-[#E5C158]" />}
+                        {p.handRaised && <Hand className="w-4 h-4 text-[#E7CFA2]" />}
                         {p.micOn ? (
-                          <Mic className="w-4 h-4 text-[#C9A84C]" />
+                          <Mic className="w-4 h-4 text-[#C8B99B]" />
                         ) : (
                           <MicOff className="w-4 h-4 text-rose-400" />
                         )}
                         {p.camOn ? (
-                          <Camera className="w-4 h-4 text-[#C9A84C]" />
+                          <Camera className="w-4 h-4 text-[#C8B99B]" />
                         ) : (
                           <CameraOff className="w-4 h-4" />
                         )}
@@ -1170,7 +1170,7 @@ export function MeetingCallStage({
                     chatEntries.map((entry) => (
                       <div key={entry.id} className="space-y-0.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[#C9A84C]">{entry.senderName}</span>
+                          <span className="font-semibold text-[#C8B99B]">{entry.senderName}</span>
                           <span className="text-[11px] text-[#7E7A72] tabular-nums">{entry.time}</span>
                         </div>
                         <p className="text-sm text-[#F5F2EB] bg-[#141926] rounded-xl px-3 py-2 leading-snug">
@@ -1196,7 +1196,7 @@ export function MeetingCallStage({
                     type="button"
                     onClick={handleSendMeetingChat}
                     aria-label="Отправить"
-                    className="min-h-[40px] min-w-[40px] rounded-full bg-[#D4AF37] text-[#080A0F] flex items-center justify-center cursor-pointer shrink-0"
+                    className="min-h-[40px] min-w-[40px] rounded-full bg-[#D6B87C] text-[#080A0F] flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -1218,7 +1218,7 @@ export function MeetingCallStage({
             }}
             className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
               handRaised
-                ? 'bg-[#D4AF37] text-[#080A0F]'
+                ? 'bg-[#D6B87C] text-[#080A0F]'
                 : 'bg-[#151A28] text-[#F5F2EB] hover:bg-[#1D2436]'
             }`}
           >
@@ -1273,7 +1273,7 @@ export function MeetingCallStage({
             onClick={() => void handleToggleScreenShare()}
             className={`min-h-[48px] min-w-[46px] px-2 sm:px-3.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 text-[10px] sm:text-xs font-medium cursor-pointer transition-colors shrink-0 ${
               screenSharing
-                ? 'bg-[#D4AF37] text-[#080A0F] font-semibold'
+                ? 'bg-[#D6B87C] text-[#080A0F] font-semibold'
                 : 'bg-[#151A28] text-[#F5F2EB] hover:bg-[#1C2234]'
             }`}
           >
@@ -1288,7 +1288,7 @@ export function MeetingCallStage({
             }
             className={`min-h-[48px] min-w-[46px] px-2 sm:px-3.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 text-[10px] sm:text-xs font-medium cursor-pointer transition-colors shrink-0 ${
               activeDrawer === 'participants'
-                ? 'bg-[#D4AF37]/20 text-[#E5C158] border border-[#D4AF37]/40'
+                ? 'bg-[#D6B87C]/20 text-[#E7CFA2] border border-[#D6B87C]/40'
                 : 'bg-[#151A28] text-[#F5F2EB] hover:bg-[#1C2234]'
             }`}
           >
@@ -1305,14 +1305,14 @@ export function MeetingCallStage({
             }}
             className={`relative min-h-[48px] min-w-[46px] px-2 sm:px-3.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 text-[10px] sm:text-xs font-medium cursor-pointer transition-colors shrink-0 ${
               activeDrawer === 'chat'
-                ? 'bg-[#D4AF37]/20 text-[#E5C158] border border-[#D4AF37]/40'
+                ? 'bg-[#D6B87C]/20 text-[#E7CFA2] border border-[#D6B87C]/40'
                 : 'bg-[#151A28] text-[#F5F2EB] hover:bg-[#1C2234]'
             }`}
           >
             <MessageSquare className="w-4 h-4" />
             <span>Чат</span>
             {unreadChat > 0 && (
-              <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold flex items-center justify-center tabular-nums">
+              <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D6B87C] text-[#080A0F] text-[10px] font-bold flex items-center justify-center tabular-nums">
                 {unreadChat}
               </span>
             )}
@@ -1323,7 +1323,7 @@ export function MeetingCallStage({
             onClick={() => setReactionBarOpen((o) => !o)}
             className={`min-h-[48px] min-w-[46px] px-2 sm:px-3.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 text-[10px] sm:text-xs font-medium cursor-pointer transition-colors shrink-0 ${
               handRaised || reactionBarOpen
-                ? 'bg-[#D4AF37]/20 text-[#E5C158] border border-[#D4AF37]/40'
+                ? 'bg-[#D6B87C]/20 text-[#E7CFA2] border border-[#D6B87C]/40'
                 : 'bg-[#151A28] text-[#F5F2EB] hover:bg-[#1C2234]'
             }`}
           >

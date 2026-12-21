@@ -802,7 +802,7 @@ export function StreamStageModal({
             type="button"
             onClick={() => void handleEndBroadcast()}
             aria-label={isHost ? 'Завершить эфир' : 'Выйти со стрима'}
-            className="min-h-[40px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C9A84C] flex items-center justify-center cursor-pointer shrink-0"
+            className="min-h-[40px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C8B99B] flex items-center justify-center cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -825,7 +825,7 @@ export function StreamStageModal({
 
         <div className="flex items-center gap-2 shrink-0">
           <div className="px-2.5 py-1 rounded-lg bg-[#131723] border border-white/[0.07] text-xs text-[#DFD8CA] inline-flex items-center gap-1.5 tabular-nums">
-            <Users className="w-3.5 h-3.5 text-[#C9A84C]" />
+            <Users className="w-3.5 h-3.5 text-[#C8B99B]" />
             <span>{viewerCount}</span>
           </div>
 
@@ -836,7 +836,7 @@ export function StreamStageModal({
           <button
             type="button"
             onClick={handleCopyStreamId}
-            className="min-h-[36px] px-2.5 rounded-lg bg-[#131723] hover:bg-[#1B2132] border border-white/[0.08] text-xs font-mono text-[#C9A84C] inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[36px] px-2.5 rounded-lg bg-[#131723] hover:bg-[#1B2132] border border-white/[0.08] text-xs font-mono text-[#C8B99B] inline-flex items-center gap-1 cursor-pointer"
           >
             {copiedId ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             <span className="hidden md:inline">{stream.id}</span>
@@ -864,7 +864,7 @@ export function StreamStageModal({
           {/* Connecting / Audio-only / Ended Overlay */}
           {(streamStatus !== 'live' || (isHost && !camOn && !screenSharing)) && (
             <div className="absolute inset-0 bg-[#080A0F]/85 flex flex-col items-center justify-center p-4 text-center space-y-2 pointer-events-none">
-              <Radio className="w-9 h-9 text-[#D4AF37]" />
+              <Radio className="w-9 h-9 text-[#D6B87C]" />
               <div className="text-sm font-medium text-[#F5F2EB]">
                 {streamStatus === 'ended'
                   ? 'Трансляция завершена'
@@ -937,7 +937,7 @@ export function StreamStageModal({
                       onClick={() => void handleToggleScreenShare()}
                       className={`min-h-[38px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
                         screenSharing
-                          ? 'bg-[#D4AF37] text-[#080A0F] font-semibold'
+                          ? 'bg-[#D6B87C] text-[#080A0F] font-semibold'
                           : 'bg-[#151A28]/90 text-[#F5F2EB]'
                       }`}
                     >
@@ -961,7 +961,7 @@ export function StreamStageModal({
                       <a
                         href={dvrDownloadUrl}
                         download={`nagrani-stream-${stream.id}.webm`}
-                        className="min-h-[38px] px-2.5 rounded-lg bg-[#D4AF37] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                        className="min-h-[38px] px-2.5 rounded-lg bg-[#D6B87C] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Скачать</span>
@@ -993,7 +993,7 @@ export function StreamStageModal({
 
             <div className="flex items-center gap-1.5 shrink-0">
               {bitrateKbps > 0 && (
-                <span className="hidden sm:inline px-2 py-1 rounded bg-black/70 text-[11px] font-mono text-[#C9A84C] tabular-nums">
+                <span className="hidden sm:inline px-2 py-1 rounded bg-black/70 text-[11px] font-mono text-[#C8B99B] tabular-nums">
                   {bitrateKbps} kbps
                 </span>
               )}
@@ -1006,7 +1006,7 @@ export function StreamStageModal({
                     aria-label="Качество потока"
                     className="min-h-[38px] px-2.5 rounded-lg bg-[#151A28]/90 text-xs text-[#DFD8CA] inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#C9A84C]" />
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#C8B99B]" />
                     <span className="hidden sm:inline">
                       {isHost
                         ? STREAM_BITRATE_PRESETS[qualityPreset].label
@@ -1025,7 +1025,7 @@ export function StreamStageModal({
                                 onClick={() => void handleSelectQualityPreset(preset)}
                                 className={`w-full px-3 py-2 rounded-lg text-left text-xs cursor-pointer ${
                                   qualityPreset === preset
-                                    ? 'bg-[#D4AF37]/20 text-[#E5C158] font-semibold'
+                                    ? 'bg-[#D6B87C]/20 text-[#E7CFA2] font-semibold'
                                     : 'text-[#DFD8CA] hover:bg-white/[0.05]'
                                 }`}
                               >
@@ -1044,7 +1044,7 @@ export function StreamStageModal({
                               }}
                               className={`w-full px-3 py-2 rounded-lg text-left text-xs cursor-pointer flex items-center justify-between ${
                                 selectedHlsLevel === lvl.index
-                                  ? 'bg-[#D4AF37]/20 text-[#E5C158] font-semibold'
+                                  ? 'bg-[#D6B87C]/20 text-[#E7CFA2] font-semibold'
                                   : 'text-[#DFD8CA] hover:bg-white/[0.05]'
                               }`}
                             >
@@ -1113,7 +1113,7 @@ export function StreamStageModal({
               chatItems.map((item) => (
                 <div key={item.id} className="space-y-0.5">
                   <div className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#C9A84C]">{item.senderName}</span>
+                    <span className="font-semibold text-[#C8B99B]">{item.senderName}</span>
                     <span className="text-[10px] text-[#7E7A72] tabular-nums">{item.time}</span>
                   </div>
                   <p className="text-[13px] text-[#F5F2EB] leading-snug">{item.text}</p>
@@ -1146,13 +1146,13 @@ export function StreamStageModal({
                   if (e.key === 'Enter') void handleSendChat();
                 }}
                 placeholder="Сообщение в чат эфира..."
-                className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-full bg-[#151926] border border-white/[0.07] focus:border-[#D4AF37]/50 text-sm text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
+                className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-full bg-[#151926] border border-white/[0.07] focus:border-[#D6B87C]/50 text-sm text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleSendChat()}
                 aria-label="Отправить в чат эфира"
-                className="min-h-[42px] min-w-[42px] rounded-full bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] flex items-center justify-center cursor-pointer shrink-0"
+                className="min-h-[42px] min-w-[42px] rounded-full bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <Send className="w-4 h-4" />
               </button>

@@ -89,8 +89,23 @@ else
 fi
 
 echo "[6/6] Building offline Android APK via Gradle (SLN-1/SLN-2 C++ cores untouched)..."
+if [ -f "$APP_DIR/settings.gradle" ] || [ -f "$APP_DIR/settings.gradle.kts" ]; then
+  echo "Gradle settings file(s):"
+  ls -1 "$APP_DIR"/settings.gradle* 2>/dev/null || true
+  grep -n "include" "$APP_DIR"/settings.gradle* 2>/dev/null || true
+fi
+if [ ! -f "$APP_DIR/app/src/main/java/com/piligrim/vpn/MainActivity.kt" ] || \
+   [ ! -f "$APP_DIR/app/src/main/java/com/piligrim/vpn/Sln1VpnService.kt" ]; then
+  echo "ERROR: MainActivity.kt or Sln1VpnService.kt missing in $KT_DIR"
+  exit 1
+fi
 cd "$APP_DIR"
-./gradlew assembleDebug --offline --no-daemon < /dev/null
+./gradlew :app:assembleDebug --offline --no-daemon < /dev/null
 
+BUILT_DEBUG_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
 echo "Done! APK output:"
-ls -lh "$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+ls -lh "$BUILT_DEBUG_APK"
+
+if [ -f "$UI_DIR/android-port/verify_apk.sh" ]; then
+  bash "$UI_DIR/android-port/verify_apk.sh" "$BUILT_DEBUG_APK"
+fi

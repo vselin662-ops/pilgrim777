@@ -18,6 +18,8 @@ if [ ! -f "$BUILT_APK" ]; then
   exit 1
 fi
 
+bash "$SCRIPT_DIR/verify_apk.sh" "$BUILT_APK"
+
 mkdir -p /var/www/piligrim-dl
 cp "$BUILT_APK" "$DL_APK.tmp"
 mv -f "$DL_APK.tmp" "$DL_APK"

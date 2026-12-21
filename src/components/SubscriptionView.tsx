@@ -185,7 +185,7 @@ export function SubscriptionView({
           </div>
 
           <div className="space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C9A84C]">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C8B99B]">
               {isEn ? 'Included now' : 'Что входит в тариф'}
             </h3>
             <ul className="divide-y divide-white/[0.05]">

@@ -1,0 +1,48 @@
+# Аудит рабочей директории — Шаг 0.0
+Дата (UTC): 2026-12-21 07:44 UTC
+Git до шага 0.0: отсутствует (`fatal: not a git repository (or any of the parent directories): .git`)
+Версия git: git version 2.34.1
+
+## Структура верхнего уровня
+- .aistudio/ (исключается из git-индекса)
+- .env.example (переменные без секретов: GEMINI_API_KEY, APP_URL, RELAY_UPSTREAM_URL, TURN_URLS, TURN_USER, TURN_PASS)
+- .gitignore (исключает node_modules/, build/, dist/, .env*, *.so, *.db, *.apk, .gradle/, public/assets/aistudio/)
+- android-port/ (MainActivity.kt, Sln1VpnService.kt, Sln3Core.kt, install_on_vps.sh, publish_apk.sh, server_messenger.py)
+- cpp20-core/ (CMakeLists.txt, github-ci-template.yml, src/, include/, tests/)
+- sln3-core/ (CMakeLists.txt, deploy/, src/, include/, tests/)
+- src/ (React/Vite TypeScript клиент)
+- public/ (manifest.webmanifest, data/synodal_bible.json, icons)
+- server.ts, relayRouter.ts, vite.config.ts, tsconfig.json, package.json, index.html, metadata.json, README.md, PILIGRIM_REPORT.md
+
+## Проверка секретов и ключей (только пути, значения не выводятся)
+- Совпадения по шаблонам (BEGIN PRIVATE/RSA/EC/OPENSSH, AIza..., sk-..., ghp_..., storePassword, keyPassword, hardcoded password): 0
+- Файлы *.jks, *.keystore, *.pem, *.key, *.p12, *.pfx: 0
+
+## Наличие Android Gradle-проекта в репозитории
+- Файлы *.gradle*, AndroidManifest.xml, proguard*, settings.gradle*: 0
+- Примечание: внешний путь в android-port/install_on_vps.sh:5 — /root/piligrim-app-v2
+
+## Ключевые флаги сборки и безопасности (только путь:строка)
+- android-port/install_on_vps.sh:60,61 — usesCleartextTraffic
+- android-port/install_on_vps.sh:93 — assembleDebug (assembleRelease / minifyEnabled: 0 совпадений)
+- android-port/MainActivity.kt:186 — MIXED_CONTENT_ALWAYS_ALLOW
+- android-port/MainActivity.kt:221 — onShowFileChooser (уже присутствует в исходнике)
+- sln3-core/CMakeLists.txt:38 — SLN3_HAS_LIBOQS
+- sln3-core/include/sln3/crypto.hpp:68 — SLN3_HAS_LIBOQS
+- sln3-core/src/crypto.cpp:20,668,677,696,718 — SLN3_HAS_LIBOQS
+
+## Cleartext HTTP / жёсткий IP 37.18.102.64 (путь:строка, 27 совпадений в 14 файлах)
+- .env.example:11
+- PILIGRIM_REPORT.md:32,39,44,45
+- android-port/MainActivity.kt:39,356,386,496,498
+- android-port/Sln1VpnService.kt:103
+- android-port/publish_apk.sh:28,30
+- relayRouter.ts:7
+- server.ts:230
+- sln3-core/deploy/deploy_sln3_vps.sh:7
+- sln3-core/include/sln3/pc_launcher.hpp:44
+- sln3-core/src/main_client.cpp:42
+- sln3-core/src/piligrim_pc.cpp:29,187
+- sln3-core/tests/sln3_tests.cpp:152,242,243,296
+- src/data/appSupportKnowledge.ts:30
+- src/services/piligrimMessengerBridge.ts:38,502

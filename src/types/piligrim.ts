@@ -1,4 +1,12 @@
-export type AppTab = 'tunnel' | 'messenger' | 'subscription' | 'settings';
+export type AppTab =
+  | 'tunnel'
+  | 'messenger'
+  | 'card'
+  | 'ai-studio'
+  | 'ai-speaker'
+  | 'crypto'
+  | 'subscription'
+  | 'settings';
 
 export type AppLanguage = 'ru' | 'en';
 

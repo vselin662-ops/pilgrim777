@@ -211,12 +211,12 @@ export function AmbassadorSupportSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-xl max-h-[88vh] flex flex-col bg-[#0A0D16] border border-[#D6B87C]/25 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl">
-        <div className="pt-3 pb-3 px-5 border-b border-white/[0.08] shrink-0">
+      <div className="w-full sm:max-w-2xl lg:max-w-4xl max-h-[90vh] lg:h-[78vh] flex flex-col bg-[#090D16] border border-[#D6B87C]/25 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-[0_32px_100px_rgba(0,0,0,0.65)]">
+        <div className="py-3.5 px-5 sm:px-7 border-b border-white/[0.08] shrink-0 bg-[#070A12]/80">
           <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 sm:hidden" />
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-4">
             <div
-              className="inline-flex items-center p-1 bg-[#06080E] border border-white/[0.08] rounded-xl"
+              className="inline-flex items-center p-1 bg-[#05070D] border border-white/[0.08] rounded-xl"
               role="tablist"
             >
               <button
@@ -226,7 +226,7 @@ export function AmbassadorSupportSheet({
                 onClick={() => setSheetTab('ambassador')}
                 className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   sheetTab === 'ambassador'
-                    ? 'bg-[#D6B87C] text-[#090B10]'
+                    ? 'bg-[#D6B87C] text-[#080A0F]'
                     : 'text-[#A8A095] hover:text-[#F4EFE6]'
                 }`}
               >
@@ -239,7 +239,7 @@ export function AmbassadorSupportSheet({
                 onClick={() => setSheetTab('support')}
                 className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   sheetTab === 'support'
-                    ? 'bg-[#D6B87C] text-[#090B10]'
+                    ? 'bg-[#D6B87C] text-[#080A0F]'
                     : 'text-[#A8A095] hover:text-[#F4EFE6]'
                 }`}
               >
@@ -250,19 +250,19 @@ export function AmbassadorSupportSheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label={isEn ? 'Close drawer' : 'Закрыть шторку'}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A8A095] hover:text-[#F4EFE6] hover:bg-white/[0.05] cursor-pointer"
+              aria-label={isEn ? 'Close drawer' : 'Закрыть окно'}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#A8A095] hover:text-[#F4EFE6] hover:bg-white/[0.06] cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-7">
           {sheetTab === 'ambassador' ? (
-            <>
+            <div className="space-y-6">
               <div className="space-y-1.5">
-                <h2 className="font-luxury text-2xl font-semibold text-[#F4EFE6] leading-snug">
+                <h2 className="font-luxury text-2xl sm:text-3xl font-semibold text-[#F4EFE6] leading-snug">
                   {isEn
                     ? 'Free Pilgrim for yourself + partner income'
                     : 'Бесплатный Pilgrim себе и пассивный доход с приглашений'}
@@ -511,17 +511,25 @@ export function AmbassadorSupportSheet({
                   </button>
                 </div>
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              <div className="space-y-3">
-                <h2 className="font-luxury text-2xl font-semibold text-[#F4EFE6]">
-                  {isEn ? 'Support & Direct Contact' : 'Чат с поддержкой'}
-                </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full min-h-[420px]">
+              {/* Left: Spacious full-height Support Chat */}
+              <div className="lg:col-span-8 flex flex-col gap-3 min-h-0">
+                <div className="space-y-1 shrink-0">
+                  <h2 className="font-luxury text-2xl sm:text-3xl font-semibold text-[#F4EFE6]">
+                    {isEn ? 'Support Chat' : 'Чат с поддержкой'}
+                  </h2>
+                  <p className="text-xs text-[#9B9488]">
+                    {isEn
+                      ? 'Ask about VPN, video meetings, streams, or account settings.'
+                      : 'Пошаговая помощь по VPN, видеовстречам, эфирам и настройкам.'}
+                  </p>
+                </div>
 
                 <div
                   ref={chatScrollRef}
-                  className="p-3.5 rounded-2xl bg-[#0F131E] border border-white/[0.08] space-y-2.5 max-h-64 overflow-y-auto"
+                  className="flex-1 min-h-[240px] lg:min-h-0 p-4 rounded-2xl bg-[#070A12] border border-white/[0.08] space-y-3 overflow-y-auto"
                 >
                   {messages.map((msg) => (
                     <div
@@ -531,20 +539,20 @@ export function AmbassadorSupportSheet({
                       }`}
                     >
                       <div
-                        className={`max-w-[90%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+                        className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${
                           msg.sender === 'user'
-                            ? 'bg-[#D6B87C] text-[#090B10] font-medium'
-                            : 'bg-[#171C2B] text-[#EAE4D8]'
+                            ? 'bg-[#D6B87C] text-[#080A0F] font-medium'
+                            : 'bg-[#121827] text-[#EAE4D8] border border-white/[0.06]'
                         }`}
                       >
                         {msg.text}
                       </div>
-                      <span className="text-[10px] text-[#7D8599] mt-1 px-1">{msg.time}</span>
+                      <span className="text-[11px] text-[#7E7A72] mt-1 px-1">{msg.time}</span>
                     </div>
                   ))}
                   {isReplying && (
                     <div className="flex items-start">
-                      <div className="px-3.5 py-2.5 rounded-2xl bg-[#171C2B] text-[#C9A84C] text-xs inline-flex items-center gap-2">
+                      <div className="px-4 py-2.5 rounded-2xl bg-[#121827] text-[#E7CFA2] text-xs inline-flex items-center gap-2 border border-white/[0.06]">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         <span>
                           {isEn ? 'Preparing step-by-step guide...' : 'Подбираю пошаговую инструкцию...'}
@@ -557,13 +565,13 @@ export function AmbassadorSupportSheet({
                 {supportError && (
                   <div
                     role="alert"
-                    className="px-3.5 py-2.5 rounded-xl bg-rose-950/50 border border-rose-500/35 text-xs text-rose-200 leading-relaxed"
+                    className="px-3.5 py-2.5 rounded-xl bg-rose-950/50 border border-rose-500/35 text-xs text-rose-200 leading-relaxed shrink-0"
                   >
                     {supportError}
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5 shrink-0">
                   {(isEn
                     ? [
                         'How to start a live stream?',
@@ -572,8 +580,8 @@ export function AmbassadorSupportSheet({
                         '400 ₽ plan & ambassador rewards',
                       ]
                     : [
-                        'Как запустить прямой эфир в «НА ГРАНИ»?',
-                        'Как создать гостевую видеовстречу?',
+                        'Как запустить прямой эфир?',
+                        'Как создать видеовстречу?',
                         'Настройка VPN и исключений',
                         'Тариф 400 ₽ и амбассадоры',
                       ]
@@ -583,14 +591,14 @@ export function AmbassadorSupportSheet({
                       type="button"
                       disabled={isReplying}
                       onClick={() => handleSendMessage(undefined, q)}
-                      className="min-h-[36px] px-3 py-1 rounded-xl bg-[#121726] hover:bg-[#1A2135] disabled:opacity-50 border border-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer text-left"
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-[#101624] hover:bg-[#172034] disabled:opacity-50 border border-white/[0.07] text-xs text-[#DFD8CA] cursor-pointer text-left transition-colors"
                     >
                       {q}
                     </button>
                   ))}
                 </div>
 
-                <form onSubmit={handleSendMessage} className="flex gap-2">
+                <form onSubmit={handleSendMessage} className="flex gap-2 shrink-0">
                   <input
                     type="text"
                     value={draft}
@@ -598,79 +606,88 @@ export function AmbassadorSupportSheet({
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={
                       isEn
-                        ? 'Ask how to set up any feature...'
-                        : 'Спросите, как настроить эфир, звонок или VPN...'
+                        ? 'Write your question...'
+                        : 'Напишите вопрос — например, как настроить эфир или VPN…'
                     }
                     aria-label={isEn ? 'Support message' : 'Сообщение в поддержку'}
-                    className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.1] text-xs text-[#F4EFE6] placeholder:text-[#666E80] focus:outline-none focus:border-[#D6B87C] disabled:opacity-60"
+                    className="flex-1 min-w-0 min-h-[46px] px-4 rounded-xl bg-[#070A12] border border-white/[0.1] text-sm text-[#F4EFE6] placeholder:text-[#6E6A63] focus:outline-none focus:border-[#D6B87C]/60 disabled:opacity-60"
                   />
                   <button
                     type="submit"
                     disabled={isReplying || !draft.trim()}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-50 text-[#090B10] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="min-h-[46px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-50 text-[#080A0F] text-sm font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
                   >
                     {isReplying ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
-                      <Send className="w-3.5 h-3.5" />
+                      <Send className="w-4 h-4" />
                     )}
-                    {isEn ? 'Send' : 'Отправить'}
+                    <span>{isEn ? 'Send' : 'Отправить'}</span>
                   </button>
                 </form>
               </div>
 
-              <div className="space-y-2.5 pt-1">
-                <div className="text-xs font-medium text-[#A8A095]">
-                  {isEn ? 'Direct support channels' : 'Прямая связь с автором и поддержкой'}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {contacts.map((c) => {
-                    const Icon = c.icon;
-                    return (
-                      <div
-                        key={c.id}
-                        className="p-3.5 rounded-2xl bg-[#101420] border border-white/[0.08] flex items-center justify-between gap-2.5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-[#181E2E] border border-[#D6B87C]/20 flex items-center justify-center text-[#E7CFA2] shrink-0">
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#F4EFE6]">{c.name}</div>
-                            <div className="text-[11px] font-mono text-[#A8A095] truncate">
-                              {c.value}
+              {/* Right: Direct channels & calm info */}
+              <div className="lg:col-span-4 lg:border-l lg:border-white/[0.07] lg:pl-6 space-y-5 flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="text-xs font-medium text-[#C8B99B]">
+                    {isEn ? 'Direct support channels' : 'Прямая связь с поддержкой'}
+                  </div>
+                  <div className="space-y-3">
+                    {contacts.map((c) => {
+                      const Icon = c.icon;
+                      return (
+                        <div
+                          key={c.id}
+                          className="p-4 rounded-2xl bg-[#0C111D] border border-white/[0.08] space-y-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-[#141C2E] border border-[#D6B87C]/25 flex items-center justify-center text-[#E7CFA2] shrink-0">
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-[#F4EFE6]">{c.name}</div>
+                              <div className="text-xs font-mono text-[#A8A095] truncate">
+                                {c.value}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => copyText(c.id, c.rawCopy)}
-                            aria-label={`Скопировать ${c.name}`}
-                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-[#DFD8CA] cursor-pointer"
-                          >
-                            {copiedKey === c.id ? (
-                              <Check className="w-3.5 h-3.5 text-[#E7CFA2]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <a
-                            href={c.href}
-                            target={c.href.startsWith('http') ? '_blank' : undefined}
-                            rel={c.href.startsWith('http') ? 'noopener noreferrer' : undefined}
-                            className="min-h-[38px] px-2.5 inline-flex items-center justify-center rounded-lg bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] text-[11px] font-semibold whitespace-nowrap"
-                          >
-                            {c.actionLabel}
-                          </a>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => copyText(c.id, c.rawCopy)}
+                              className="flex-1 min-h-[38px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer"
+                            >
+                              {copiedKey === c.id ? (
+                                <Check className="w-3.5 h-3.5 text-[#E7CFA2]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                              <span>{copiedKey === c.id ? (isEn ? 'Copied' : 'Скопировано') : (isEn ? 'Copy' : 'Копировать')}</span>
+                            </button>
+                            <a
+                              href={c.href}
+                              target={c.href.startsWith('http') ? '_blank' : undefined}
+                              rel={c.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                              className="flex-1 min-h-[38px] px-3 inline-flex items-center justify-center rounded-xl bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] text-xs font-semibold whitespace-nowrap"
+                            >
+                              {c.actionLabel}
+                            </a>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-white/[0.07] text-xs text-[#8F897F] leading-relaxed">
+                  {isEn
+                    ? 'When you tap Telegram or Email, your latest question from the chat is attached automatically so you don’t have to retype it.'
+                    : 'При переходе в Telegram или Почту ваш последний вопрос из чата подставится автоматически — повторять его не нужно.'}
                 </div>
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>

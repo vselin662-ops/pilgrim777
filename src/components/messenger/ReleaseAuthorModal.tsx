@@ -72,7 +72,7 @@ export function ReleaseAuthorModal({
         {/* Author Header */}
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-full p-[1.5px] bg-gradient-to-br from-[#E5C158] to-[#7A6126] shrink-0">
+            <div className="w-12 h-12 rounded-full p-[1.5px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648] shrink-0">
               <div className="w-full h-full rounded-full bg-[#111520] overflow-hidden flex items-center justify-center">
                 {release.authorAvatarUrl ? (
                   <img
@@ -82,7 +82,7 @@ export function ReleaseAuthorModal({
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <User className="w-6 h-6 text-[#C9A84C]" />
+                  <User className="w-6 h-6 text-[#C8B99B]" />
                 )}
               </div>
             </div>
@@ -90,7 +90,7 @@ export function ReleaseAuthorModal({
               <h2 className="text-lg font-semibold text-[#F5F2EB] truncate">
                 {release.authorName}
               </h2>
-              <p className="text-xs text-[#C9A84C] truncate">
+              <p className="text-xs text-[#C8B99B] truncate">
                 Служение прославления · {release.churchName}
               </p>
             </div>
@@ -113,7 +113,7 @@ export function ReleaseAuthorModal({
               type="button"
               onClick={() => onTogglePlay(release)}
               aria-label={isPlaying ? 'Пауза' : 'Слушать'}
-              className="w-11 h-11 rounded-full bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="w-11 h-11 rounded-full bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
             </button>
@@ -138,7 +138,7 @@ export function ReleaseAuthorModal({
         {/* Support Author Project in Rubles */}
         <div className="bg-[#121622] border border-white/[0.07] rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[#C9A84C] inline-flex items-center gap-1.5">
+            <span className="font-medium text-[#C8B99B] inline-flex items-center gap-1.5">
               <HeartHandshake className="w-4 h-4" />
               Поддержать проект и служение
             </span>
@@ -155,7 +155,7 @@ export function ReleaseAuthorModal({
                 onClick={() => setSupportAmount(val)}
                 className={`min-h-[38px] rounded-lg text-xs font-medium tabular-nums cursor-pointer border ${
                   supportAmount === val
-                    ? 'bg-[#D4AF37]/16 border-[#D4AF37]/60 text-[#E5C158]'
+                    ? 'bg-[#D6B87C]/16 border-[#D6B87C]/60 text-[#E7CFA2]'
                     : 'bg-[#0B0E16] border-white/[0.08] text-[#DFD8CA]'
                 }`}
               >
@@ -167,12 +167,12 @@ export function ReleaseAuthorModal({
           <button
             type="button"
             onClick={handleDonate}
-            className="w-full min-h-[42px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold cursor-pointer transition-colors"
+            className="w-full min-h-[42px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold cursor-pointer transition-colors"
           >
             Пожертвовать {supportAmount.toLocaleString('ru-RU')} ₽
           </button>
 
-          {supportSentText && <p className="text-xs text-[#E5C158]">{supportSentText}</p>}
+          {supportSentText && <p className="text-xs text-[#E7CFA2]">{supportSentText}</p>}
         </div>
 
         {/* DM Author + Gated MP3 Download */}
@@ -184,7 +184,7 @@ export function ReleaseAuthorModal({
                 onClose();
                 onMessageAuthor(release);
               }}
-              className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/45 hover:bg-[#D4AF37]/10 text-[#E5C158] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="w-full min-h-[44px] rounded-xl border border-[#D6B87C]/45 hover:bg-[#D6B87C]/10 text-[#E7CFA2] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <MessageCircle className="w-4 h-4" />
               <span>Написать автору лично</span>
@@ -197,12 +197,12 @@ export function ReleaseAuthorModal({
             onClick={handleDownloadMp3}
             className={`w-full min-h-[44px] rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
               canDownload
-                ? 'border border-white/[0.14] hover:border-[#D4AF37]/50 text-[#F5F2EB] cursor-pointer'
+                ? 'border border-white/[0.14] hover:border-[#D6B87C]/50 text-[#F5F2EB] cursor-pointer'
                 : 'bg-[#121622] border border-white/[0.06] text-[#7E7A72] cursor-not-allowed'
             }`}
           >
             {canDownload ? (
-              <Download className="w-4 h-4 text-[#C9A84C]" />
+              <Download className="w-4 h-4 text-[#C8B99B]" />
             ) : (
               <Lock className="w-4 h-4 text-[#7E7A72]" />
             )}

@@ -69,7 +69,7 @@ export function CreateGroupView({
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-[42px] px-2 -ml-2 rounded-lg text-[#C9A84C] hover:bg-white/[0.04] inline-flex items-center gap-1.5 text-sm font-medium cursor-pointer"
+          className="min-h-[42px] px-2 -ml-2 rounded-lg text-[#C8B99B] hover:bg-white/[0.04] inline-flex items-center gap-1.5 text-sm font-medium cursor-pointer"
         >
           <ArrowLeft className="w-5 h-5 shrink-0" />
           <span>Назад</span>
@@ -82,7 +82,7 @@ export function CreateGroupView({
         <button
           type="button"
           onClick={handleSubmit}
-          className="min-h-[40px] px-2 text-sm font-semibold text-[#E5C158] hover:text-[#FFF3D6] cursor-pointer"
+          className="min-h-[40px] px-2 text-sm font-semibold text-[#E7CFA2] hover:text-[#FFF3D6] cursor-pointer"
         >
           Готово
         </button>
@@ -103,7 +103,7 @@ export function CreateGroupView({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Например, Молодёжь Москвы · Домашнее чтение"
-                className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#111520] border border-white/[0.08] focus:border-[#D4AF37]/60 text-[15px] text-[#F5F2EB] outline-none"
+                className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#111520] border border-white/[0.08] focus:border-[#D6B87C]/60 text-[15px] text-[#F5F2EB] outline-none"
               />
             </div>
 
@@ -117,7 +117,7 @@ export function CreateGroupView({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="О чём общение или расписание встреч..."
-                className="w-full p-3.5 rounded-xl bg-[#111520] border border-white/[0.08] focus:border-[#D4AF37]/60 text-[15px] text-[#F5F2EB] outline-none resize-none"
+                className="w-full p-3.5 rounded-xl bg-[#111520] border border-white/[0.08] focus:border-[#D6B87C]/60 text-[15px] text-[#F5F2EB] outline-none resize-none"
               />
             </div>
           </div>
@@ -137,7 +137,7 @@ export function CreateGroupView({
                     onClick={() => setInterestTopic(topic)}
                     className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-medium text-left cursor-pointer transition-colors border ${
                       active
-                        ? 'bg-[#D4AF37]/14 border-[#D4AF37]/60 text-[#E5C158]'
+                        ? 'bg-[#D6B87C]/14 border-[#D6B87C]/60 text-[#E7CFA2]'
                         : 'bg-[#0E121B] border-white/[0.07] text-[#CFC7B7] hover:border-white/[0.15]'
                     }`}
                   >
@@ -159,12 +159,12 @@ export function CreateGroupView({
                 onClick={() => setIsClosedCouncil(false)}
                 className={`p-3.5 rounded-xl border text-left space-y-1 cursor-pointer transition-colors ${
                   !isClosedCouncil
-                    ? 'bg-[#D4AF37]/12 border-[#D4AF37]/60'
+                    ? 'bg-[#D6B87C]/12 border-[#D6B87C]/60'
                     : 'bg-[#0E121B] border-white/[0.07]'
                 }`}
               >
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F2EB]">
-                  <Users className="w-4 h-4 text-[#C9A84C]" />
+                  <Users className="w-4 h-4 text-[#C8B99B]" />
                   <span>Открытая по интересам</span>
                 </div>
                 <p className="text-xs text-[#8C8881] leading-relaxed">
@@ -177,12 +177,12 @@ export function CreateGroupView({
                 onClick={() => setIsClosedCouncil(true)}
                 className={`p-3.5 rounded-xl border text-left space-y-1 cursor-pointer transition-colors ${
                   isClosedCouncil
-                    ? 'bg-[#D4AF37]/12 border-[#D4AF37]/60'
+                    ? 'bg-[#D6B87C]/12 border-[#D6B87C]/60'
                     : 'bg-[#0E121B] border-white/[0.07]'
                 }`}
               >
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F2EB]">
-                  <Lock className="w-4 h-4 text-[#C9A84C]" />
+                  <Lock className="w-4 h-4 text-[#C8B99B]" />
                   <span>Закрытый совет (кворум 10)</span>
                 </div>
                 <p className="text-xs text-[#8C8881] leading-relaxed">
@@ -198,7 +198,7 @@ export function CreateGroupView({
               <span className="text-xs font-medium uppercase tracking-[0.08em] text-[#8C8881]">
                 Участники
               </span>
-              <span className="text-xs text-[#C9A84C] tabular-nums">
+              <span className="text-xs text-[#C8B99B] tabular-nums">
                 Выбрано: {selectedIds.length}
               </span>
             </div>
@@ -224,7 +224,7 @@ export function CreateGroupView({
                     <span
                       className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                         picked
-                          ? 'bg-[#D4AF37] text-[#080A0F]'
+                          ? 'bg-[#D6B87C] text-[#080A0F]'
                           : 'bg-transparent border border-white/[0.22]'
                       }`}
                     >
@@ -244,7 +244,7 @@ export function CreateGroupView({
             <button
               type="button"
               onClick={handleSubmit}
-              className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-sm font-semibold cursor-pointer transition-colors"
+              className="w-full min-h-[48px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-sm font-semibold cursor-pointer transition-colors"
             >
               Создать группу
             </button>

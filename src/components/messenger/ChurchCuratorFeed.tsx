@@ -46,28 +46,28 @@ function StreamGiftSvg({ giftId }: { giftId: StreamGift['id'] }) {
       return (
         <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none" aria-hidden="true">
           <path d="M16 5C17.5 8 18 10 16 12C14 10 14.5 8 16 5Z" fill="#FFF3D6" />
-          <path d="M9 18H23L26 15C26 20 23 23 18 23H12C9 23 7 20 9 18Z" stroke="#C9A84C" strokeWidth="1.5" />
-          <path d="M12 26H20" stroke="#C9A84C" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M9 18H23L26 15C26 20 23 23 18 23H12C9 23 7 20 9 18Z" stroke="#C8B99B" strokeWidth="1.5" />
+          <path d="M12 26H20" stroke="#C8B99B" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
     case 'myrrh':
       return (
         <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none" aria-hidden="true">
-          <path d="M13 6H19V10L23 15V25H9V15L13 10V6Z" stroke="#C9A84C" strokeWidth="1.5" fill="#131722" />
-          <path d="M12 19H20" stroke="#C9A84C" strokeWidth="1.3" />
+          <path d="M13 6H19V10L23 15V25H9V15L13 10V6Z" stroke="#C8B99B" strokeWidth="1.5" fill="#131722" />
+          <path d="M12 19H20" stroke="#C8B99B" strokeWidth="1.3" />
         </svg>
       );
     case 'bread':
       return (
         <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none" aria-hidden="true">
-          <path d="M6 21C6 15.5 10.5 12 16 12C21.5 12 26 15.5 26 21C26 24 23 25 16 25C9 25 6 24 6 21Z" stroke="#C9A84C" strokeWidth="1.5" fill="#1A1712" />
-          <path d="M12 15L14 19M17 15L19 19" stroke="#C9A84C" strokeWidth="1.3" strokeLinecap="round" />
+          <path d="M6 21C6 15.5 10.5 12 16 12C21.5 12 26 15.5 26 21C26 24 23 25 16 25C9 25 6 24 6 21Z" stroke="#C8B99B" strokeWidth="1.5" fill="#1A1712" />
+          <path d="M12 15L14 19M17 15L19 19" stroke="#C8B99B" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
       );
     case 'cornerstone':
       return (
         <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none" aria-hidden="true">
-          <polygon points="16,4 27,10 27,22 16,28 5,22 5,10" stroke="#C9A84C" strokeWidth="1.5" fill="#131722" />
+          <polygon points="16,4 27,10 27,22 16,28 5,22 5,10" stroke="#C8B99B" strokeWidth="1.5" fill="#131722" />
           <path d="M16 11V21M11 16H21" stroke="#FFF3D6" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
@@ -208,12 +208,12 @@ export function ChurchCuratorFeed({
               type="button"
               onClick={() => setSection(tab.id)}
               className={`min-h-[46px] px-2 text-[14px] font-medium whitespace-nowrap relative cursor-pointer transition-colors ${
-                active ? 'text-[#E5C158]' : 'text-[#8C8881] hover:text-[#DFD8CA]'
+                active ? 'text-[#E7CFA2]' : 'text-[#8C8881] hover:text-[#DFD8CA]'
               }`}
             >
               <span>{tab.label}</span>
               {active && (
-                <span className="absolute bottom-0 left-4 right-4 h-[2px] bg-[#D4AF37] rounded-full" />
+                <span className="absolute bottom-0 left-4 right-4 h-[2px] bg-[#D6B87C] rounded-full" />
               )}
             </button>
           );
@@ -238,7 +238,7 @@ export function ChurchCuratorFeed({
                 <button
                   type="button"
                   onClick={onOpenUploadModal}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Загрузить MP3</span>
@@ -253,7 +253,7 @@ export function ChurchCuratorFeed({
             {/* Moderation Queue (visible ONLY to Pastors & Administrators) */}
             {canModerate && pendingModeration.length > 0 && (
               <div className="border-b border-white/[0.07] bg-[#0E121C]">
-                <div className="px-4 sm:px-6 pt-3.5 pb-2 text-xs font-medium uppercase tracking-[0.08em] text-[#C9A84C]">
+                <div className="px-4 sm:px-6 pt-3.5 pb-2 text-xs font-medium uppercase tracking-[0.08em] text-[#C8B99B]">
                   Модерация релизов ({pendingModeration.length})
                 </div>
                 <div className="divide-y divide-white/[0.06]">
@@ -268,7 +268,7 @@ export function ChurchCuratorFeed({
                           <button
                             type="button"
                             onClick={() => onTogglePlayRelease(rel)}
-                            className="w-10 h-10 rounded-full border border-[#D4AF37]/45 text-[#E5C158] flex items-center justify-center shrink-0 cursor-pointer"
+                            className="w-10 h-10 rounded-full border border-[#D6B87C]/45 text-[#E7CFA2] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
                           </button>
@@ -286,7 +286,7 @@ export function ChurchCuratorFeed({
                           <button
                             type="button"
                             onClick={() => onModerateRelease(rel.id, 'approved')}
-                            className="min-h-[36px] px-3.5 rounded-lg bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[36px] px-3.5 rounded-lg bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Одобрить (+500 ₽ автору)</span>
@@ -327,7 +327,7 @@ export function ChurchCuratorFeed({
                           {rel.durationLabel} · Отправлено в {rel.createdAt}
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#C9A84C] shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#C8B99B] shrink-0">
                         <Clock className="w-3.5 h-3.5" />
                         {rel.status === 'rejected' ? 'Отклонено' : 'На проверке'}
                       </span>
@@ -372,8 +372,8 @@ export function ChurchCuratorFeed({
                           aria-label={playing ? `Пауза ${rel.title}` : `Слушать ${rel.title}`}
                           className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                             playing
-                              ? 'bg-[#D4AF37] text-[#080A0F]'
-                              : 'bg-[#121622] border border-[#D4AF37]/35 text-[#E5C158] hover:border-[#D4AF37]'
+                              ? 'bg-[#D6B87C] text-[#080A0F]'
+                              : 'bg-[#121622] border border-[#D6B87C]/35 text-[#E7CFA2] hover:border-[#D6B87C]'
                           }`}
                         >
                           {playing ? (
@@ -388,7 +388,7 @@ export function ChurchCuratorFeed({
                           onClick={() => onOpenReleaseAuthor(rel)}
                           className="flex-1 min-w-0 text-left cursor-pointer group"
                         >
-                          <div className="text-[15px] font-semibold text-[#F5F2EB] group-hover:text-[#E5C158] truncate transition-colors">
+                          <div className="text-[15px] font-semibold text-[#F5F2EB] group-hover:text-[#E7CFA2] truncate transition-colors">
                             {rel.title}
                           </div>
                           <div className="text-xs text-[#8C8881] truncate">
@@ -397,7 +397,7 @@ export function ChurchCuratorFeed({
                         </button>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-xs font-mono text-[#C9A84C] tabular-nums">
+                          <span className="text-xs font-mono text-[#C8B99B] tabular-nums">
                             {playing
                               ? `${formatClock(playProgressSec)} / ${formatClock(dur)}`
                               : rel.durationLabel}
@@ -406,7 +406,7 @@ export function ChurchCuratorFeed({
                             type="button"
                             onClick={() => onOpenReleaseAuthor(rel)}
                             aria-label={`Открыть страницу автора ${rel.authorName}`}
-                            className="min-h-[36px] min-w-[32px] flex items-center justify-center text-[#8C8881] hover:text-[#E5C158] cursor-pointer"
+                            className="min-h-[36px] min-w-[32px] flex items-center justify-center text-[#8C8881] hover:text-[#E7CFA2] cursor-pointer"
                           >
                             <ChevronRight className="w-4 h-4" />
                           </button>
@@ -417,7 +417,7 @@ export function ChurchCuratorFeed({
                         <div className="mt-2.5 pl-14">
                           <div className="h-[2px] rounded-full bg-white/[0.08] overflow-hidden">
                             <div
-                              className="h-full bg-[#D4AF37] transition-all"
+                              className="h-full bg-[#D6B87C] transition-all"
                               style={{ width: `${Math.max(3, pct)}%` }}
                             />
                           </div>
@@ -442,7 +442,7 @@ export function ChurchCuratorFeed({
                 <button
                   type="button"
                   onClick={() => setShowNewStreamForm((v) => !v)}
-                  className="min-h-[36px] px-3 rounded-lg border border-[#D4AF37]/45 text-xs font-medium text-[#E5C158] cursor-pointer"
+                  className="min-h-[36px] px-3 rounded-lg border border-[#D6B87C]/45 text-xs font-medium text-[#E7CFA2] cursor-pointer"
                 >
                   {showNewStreamForm ? 'Отмена' : '+ Начать эфир'}
                 </button>
@@ -468,7 +468,7 @@ export function ChurchCuratorFeed({
                 <button
                   type="button"
                   onClick={handleAddStream}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#D4AF37] text-[#080A0F] text-xs font-semibold cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#D6B87C] text-[#080A0F] text-xs font-semibold cursor-pointer"
                 >
                   Опубликовать эфир
                 </button>
@@ -489,8 +489,8 @@ export function ChurchCuratorFeed({
               <>
                 <div className="px-4 sm:px-6 py-5 bg-gradient-to-b from-[#111521] to-[#080A0F] border-b border-white/[0.07] space-y-3">
                   <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className="inline-flex items-center gap-2 font-medium text-[#E5C158]">
-                      <span className="w-2 h-2 rounded-full bg-[#E5C158] animate-pulse" />
+                    <span className="inline-flex items-center gap-2 font-medium text-[#E7CFA2]">
+                      <span className="w-2 h-2 rounded-full bg-[#E7CFA2] animate-pulse" />
                       <span>{activeStream.scheduleLabel}</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5 text-[#9A958C] tabular-nums">
@@ -503,7 +503,7 @@ export function ChurchCuratorFeed({
                     <h2 className="font-luxury text-2xl sm:text-3xl font-semibold text-[#F5F2EB] leading-snug">
                       {activeStream.title}
                     </h2>
-                    <p className="text-[13px] font-medium text-[#C9A84C]">
+                    <p className="text-[13px] font-medium text-[#C8B99B]">
                       {activeStream.preacher} · {activeStream.church}
                     </p>
                     <p className="text-sm text-[#A9A399] leading-relaxed">
@@ -516,7 +516,7 @@ export function ChurchCuratorFeed({
                       {giftLog.slice(0, 3).map((g) => (
                         <div key={g.id} className="text-xs text-[#9A958C]">
                           <span className="text-[#DFD8CA]">{g.sender}</span> пожертвовал(а): «
-                          <span className="text-[#C9A84C]">{g.giftTitle}</span>» ({g.amountRub} ₽)
+                          <span className="text-[#C8B99B]">{g.giftTitle}</span>» ({g.amountRub} ₽)
                         </div>
                       ))}
                     </div>
@@ -535,20 +535,20 @@ export function ChurchCuratorFeed({
                         key={gift.id}
                         type="button"
                         onClick={() => handleSendStreamGift(gift)}
-                        className="min-h-[68px] p-2 rounded-xl bg-[#0F131D] hover:bg-[#161B29] border border-white/[0.07] hover:border-[#D4AF37]/40 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+                        className="min-h-[68px] p-2 rounded-xl bg-[#0F131D] hover:bg-[#161B29] border border-white/[0.07] hover:border-[#D6B87C]/40 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
                       >
                         <StreamGiftSvg giftId={gift.id} />
                         <span className="text-[11px] font-medium text-[#EDE6D9] leading-tight text-center">
                           {gift.title}
                         </span>
-                        <span className="text-[10px] font-mono text-[#C9A84C] tabular-nums">
+                        <span className="text-[10px] font-mono text-[#C8B99B] tabular-nums">
                           {gift.amountRub} ₽
                         </span>
                       </button>
                     ))}
                   </div>
 
-                  {giftFeedback && <p className="text-xs text-[#E5C158]">{giftFeedback}</p>}
+                  {giftFeedback && <p className="text-xs text-[#E7CFA2]">{giftFeedback}</p>}
                 </div>
 
                 {streams.length > 1 && (
@@ -561,12 +561,12 @@ export function ChurchCuratorFeed({
                         className="w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.02] cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs text-[#C9A84C]">{st.scheduleLabel}</div>
+                          <div className="text-xs text-[#C8B99B]">{st.scheduleLabel}</div>
                           <div className="text-sm font-semibold text-[#F5F2EB] truncate">
                             {st.title}
                           </div>
                         </div>
-                        <Radio className="w-4 h-4 text-[#C9A84C] shrink-0" />
+                        <Radio className="w-4 h-4 text-[#C8B99B] shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -585,7 +585,7 @@ export function ChurchCuratorFeed({
                 <button
                   type="button"
                   onClick={() => setShowNewConfForm((v) => !v)}
-                  className="min-h-[36px] px-3 rounded-lg border border-[#D4AF37]/45 text-xs font-medium text-[#E5C158] cursor-pointer"
+                  className="min-h-[36px] px-3 rounded-lg border border-[#D6B87C]/45 text-xs font-medium text-[#E7CFA2] cursor-pointer"
                 >
                   {showNewConfForm ? 'Отмена' : '+ Добавить событие'}
                 </button>
@@ -627,7 +627,7 @@ export function ChurchCuratorFeed({
                 <button
                   type="button"
                   onClick={handleAddConf}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#D4AF37] text-[#080A0F] text-xs font-semibold cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#D6B87C] text-[#080A0F] text-xs font-semibold cursor-pointer"
                 >
                   Опубликовать событие
                 </button>
@@ -652,7 +652,7 @@ export function ChurchCuratorFeed({
                     className="px-4 sm:px-6 py-4 flex items-start justify-between gap-4"
                   >
                     <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#C9A84C] font-medium">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#C8B99B] font-medium">
                         <span>{conf.dateLabel}</span>
                         <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1">
@@ -675,8 +675,8 @@ export function ChurchCuratorFeed({
                       onClick={() => onToggleConferenceGoing(conf.id)}
                       className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                         conf.userGoing
-                          ? 'bg-[#D4AF37]/16 border border-[#D4AF37]/50 text-[#E5C158]'
-                          : 'bg-transparent border border-white/[0.14] hover:border-[#D4AF37]/45 text-[#DFD8CA]'
+                          ? 'bg-[#D6B87C]/16 border border-[#D6B87C]/50 text-[#E7CFA2]'
+                          : 'bg-transparent border border-white/[0.14] hover:border-[#D6B87C]/45 text-[#DFD8CA]'
                       }`}
                     >
                       {conf.userGoing && <Check className="w-3.5 h-3.5" />}

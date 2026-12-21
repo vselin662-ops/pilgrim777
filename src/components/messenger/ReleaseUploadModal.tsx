@@ -128,7 +128,7 @@ export function ReleaseUploadModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
           <div className="flex items-center gap-3">
-            <Music className="w-5 h-5 text-[#C9A84C] shrink-0" />
+            <Music className="w-5 h-5 text-[#C8B99B] shrink-0" />
             <div>
               <h2 className="text-lg font-semibold text-[#F5F2EB]">
                 Разместить MP3-релиз
@@ -149,8 +149,8 @@ export function ReleaseUploadModal({
         </div>
 
         <div className="space-y-3">
-          <label className="block border border-dashed border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-xl p-4 text-center cursor-pointer transition-colors bg-[#111520]">
-            <Upload className="w-6 h-6 text-[#C9A84C] mx-auto mb-1.5" />
+          <label className="block border border-dashed border-[#D6B87C]/40 hover:border-[#D6B87C] rounded-xl p-4 text-center cursor-pointer transition-colors bg-[#111520]">
+            <Upload className="w-6 h-6 text-[#C8B99B] mx-auto mb-1.5" />
             <div className="text-sm font-medium text-[#F5F2EB]">
               {fileName ? fileName : 'Выбрать MP3 / аудиофайл'}
             </div>
@@ -179,7 +179,7 @@ export function ReleaseUploadModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Название композиции"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm text-[#F5F2EB] outline-none"
             />
           </div>
 
@@ -222,7 +222,7 @@ export function ReleaseUploadModal({
           type="button"
           disabled={isReading}
           onClick={handleSubmit}
-          className="w-full min-h-[46px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] disabled:opacity-50 text-[#080A0F] text-sm font-semibold cursor-pointer transition-colors"
+          className="w-full min-h-[46px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-50 text-[#080A0F] text-sm font-semibold cursor-pointer transition-colors"
         >
           Отправить на модерацию
         </button>

@@ -33,8 +33,8 @@ export function SettingsView({
       key: 'killSwitch',
       title: isEn ? 'Leak protection (Kill Switch)' : 'Защита от утечек (Kill Switch)',
       subtitle: isEn
-        ? 'Block direct unencrypted traffic outside the active VpnService tunnel'
-        : 'Блокировать прямой трафик вне активного защищённого канала Android VpnService',
+        ? 'Block direct unencrypted traffic outside the active encrypted tunnel'
+        : 'Блокировать прямой трафик вне активного защищённого туннеля на устройстве',
     },
   ];
 

@@ -93,7 +93,7 @@ export function ProfileSetupModal({
             <button
               type="button"
               onClick={handleCopyId}
-              className="inline-flex items-center gap-1.5 text-xs font-mono text-[#C9A84C] hover:text-[#E5C158] cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-mono text-[#C8B99B] hover:text-[#E7CFA2] cursor-pointer"
             >
               <span>ID: {profile.userId}</span>
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -110,7 +110,7 @@ export function ProfileSetupModal({
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full p-[1.5px] bg-gradient-to-br from-[#E5C158] to-[#7A6126] shrink-0">
+          <div className="w-16 h-16 rounded-full p-[1.5px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648] shrink-0">
             <div className="w-full h-full rounded-full bg-[#080A0F] overflow-hidden flex items-center justify-center">
               {avatarDataUrl ? (
                 <img
@@ -120,12 +120,12 @@ export function ProfileSetupModal({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <User className="w-7 h-7 text-[#C9A84C]" />
+                <User className="w-7 h-7 text-[#C8B99B]" />
               )}
             </div>
           </div>
 
-          <label className="min-h-[44px] px-4 rounded-xl border border-white/[0.14] hover:border-[#D4AF37]/50 text-xs font-medium text-[#E5C158] inline-flex items-center gap-2 cursor-pointer">
+          <label className="min-h-[44px] px-4 rounded-xl border border-white/[0.14] hover:border-[#D6B87C]/50 text-xs font-medium text-[#E7CFA2] inline-flex items-center gap-2 cursor-pointer">
             <Camera className="w-4 h-4 shrink-0" />
             <span>Сменить фото</span>
             <input
@@ -148,7 +148,7 @@ export function ProfileSetupModal({
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               placeholder="Имя"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm text-[#F5F2EB] outline-none"
             />
           </div>
           <div className="space-y-1.5">
@@ -161,7 +161,7 @@ export function ProfileSetupModal({
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               placeholder="Фамилия"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm text-[#F5F2EB] outline-none"
             />
           </div>
         </div>
@@ -171,7 +171,7 @@ export function ProfileSetupModal({
             htmlFor="pilgrim-handle-edit"
             className="text-xs font-medium text-[#8C8881] flex items-center gap-1.5"
           >
-            <AtSign className="w-3.5 h-3.5 text-[#C9A84C]" />
+            <AtSign className="w-3.5 h-3.5 text-[#C8B99B]" />
             <span>@никнейм</span>
           </label>
           <input
@@ -180,7 +180,7 @@ export function ProfileSetupModal({
             value={handleInput}
             onChange={(e) => setHandleInput(e.target.value)}
             placeholder="@vasya_msk"
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm font-mono text-[#F5F2EB] outline-none"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm font-mono text-[#F5F2EB] outline-none"
           />
         </div>
 
@@ -189,14 +189,14 @@ export function ProfileSetupModal({
             htmlFor="pilgrim-church-select"
             className="text-xs font-medium text-[#8C8881] flex items-center gap-1.5"
           >
-            <Church className="w-3.5 h-3.5 text-[#C9A84C]" />
+            <Church className="w-3.5 h-3.5 text-[#C8B99B]" />
             <span>Церковь</span>
           </label>
           <select
             id="pilgrim-church-select"
             value={churchId}
             onChange={(e) => setChurchId(e.target.value)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] outline-none"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm text-[#F5F2EB] outline-none"
           >
             {RUSSIAN_EVANGELICAL_CHURCHES.map((ch) => (
               <option key={ch.id} value={ch.id} className="bg-[#0D1017] text-[#F5F2EB]">
@@ -211,7 +211,7 @@ export function ProfileSetupModal({
               value={customChurchName}
               onChange={(e) => setCustomChurchName(e.target.value)}
               placeholder="Название и город вашей церкви"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] outline-none"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#131723] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm text-[#F5F2EB] outline-none"
             />
           )}
         </div>
@@ -229,7 +229,7 @@ export function ProfileSetupModal({
           <button
             type="button"
             onClick={handleSubmit}
-            className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold cursor-pointer transition-colors"
+            className="flex-1 min-h-[44px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold cursor-pointer transition-colors"
           >
             Сохранить
           </button>

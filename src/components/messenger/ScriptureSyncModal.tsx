@@ -159,13 +159,13 @@ export function ScriptureSyncModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-xl bg-[#0B0E14] border border-[#D4AF37]/25 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-xl bg-[#0B0E14] border border-[#D6B87C]/25 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header Bar matching clean standalone Bible reader UI */}
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/12 border border-[#D4AF37]/35 flex items-center justify-center text-[#E5C158] shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#D6B87C]/12 border border-[#D6B87C]/35 flex items-center justify-center text-[#E7CFA2] shrink-0">
               <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -183,7 +183,7 @@ export function ScriptureSyncModal({
               type="button"
               onClick={() => setFontSize((s) => Math.min(28, s + 2))}
               title="Увеличить шрифт"
-              className="min-h-[36px] min-w-[36px] rounded-xl bg-[#141925] border border-white/[0.08] text-xs font-semibold text-[#E5C158] hover:bg-white/[0.06] cursor-pointer"
+              className="min-h-[36px] min-w-[36px] rounded-xl bg-[#141925] border border-white/[0.08] text-xs font-semibold text-[#E7CFA2] hover:bg-white/[0.06] cursor-pointer"
             >
               A+
             </button>
@@ -191,7 +191,7 @@ export function ScriptureSyncModal({
               type="button"
               onClick={() => setFontSize((s) => Math.max(14, s - 2))}
               title="Уменьшить шрифт"
-              className="min-h-[36px] min-w-[36px] rounded-xl bg-[#141925] border border-white/[0.08] text-xs font-semibold text-[#E5C158] hover:bg-white/[0.06] cursor-pointer"
+              className="min-h-[36px] min-w-[36px] rounded-xl bg-[#141925] border border-white/[0.08] text-xs font-semibold text-[#E7CFA2] hover:bg-white/[0.06] cursor-pointer"
             >
               A-
             </button>
@@ -214,7 +214,7 @@ export function ScriptureSyncModal({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Поиск по всем 66 книгам Ветхого и Нового Завета..."
-            className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-[#121622] border border-white/[0.08] focus:border-[#D4AF37]/50 text-xs text-[#F5F2EB] placeholder-[#7E7A72] outline-none"
+            className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-[#121622] border border-white/[0.08] focus:border-[#D6B87C]/50 text-xs text-[#F5F2EB] placeholder-[#7E7A72] outline-none"
           />
           {searchQuery && (
             <button
@@ -237,7 +237,7 @@ export function ScriptureSyncModal({
                 onClick={() => handleJumpToHit(hit.bookId, hit.chapter, hit.verse)}
                 className="w-full text-left px-3.5 py-2.5 hover:bg-white/[0.04] transition-colors cursor-pointer space-y-0.5"
               >
-                <div className="text-[11px] font-semibold text-[#C9A84C]">
+                <div className="text-[11px] font-semibold text-[#C8B99B]">
                   {hit.bookTitle} {hit.chapter}:{hit.verse}
                 </div>
                 <div className="text-xs text-[#DFD8CA] line-clamp-2">{hit.text}</div>
@@ -255,7 +255,7 @@ export function ScriptureSyncModal({
             className="sm:col-span-6 min-h-[44px] px-3 rounded-xl bg-[#121622] border border-white/[0.08] text-xs font-medium text-[#F5F2EB] outline-none"
           >
             {otBooks.length > 0 && (
-              <optgroup label="Ветхий Завет" className="bg-[#0B0E14] text-[#C9A84C]">
+              <optgroup label="Ветхий Завет" className="bg-[#0B0E14] text-[#C8B99B]">
                 {otBooks.map((b) => (
                   <option key={b.id} value={b.id} className="bg-[#0B0E14] text-[#F5F2EB]">
                     {b.title}
@@ -264,7 +264,7 @@ export function ScriptureSyncModal({
               </optgroup>
             )}
             {ntBooks.length > 0 && (
-              <optgroup label="Новый Завет" className="bg-[#0B0E14] text-[#C9A84C]">
+              <optgroup label="Новый Завет" className="bg-[#0B0E14] text-[#C8B99B]">
                 {ntBooks.map((b) => (
                   <option key={b.id} value={b.id} className="bg-[#0B0E14] text-[#F5F2EB]">
                     {b.title}
@@ -303,8 +303,8 @@ export function ScriptureSyncModal({
 
         {/* Main Active Verse Card */}
         {activeText && (
-          <div className="rounded-2xl bg-[#121724] border border-[#D4AF37]/35 p-5 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between text-xs text-[#C9A84C] font-semibold border-b border-white/[0.06] pb-2.5">
+          <div className="rounded-2xl bg-[#121724] border border-[#D6B87C]/35 p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between text-xs text-[#C8B99B] font-semibold border-b border-white/[0.06] pb-2.5">
               <span>
                 {book.title} · Глава {safeChapter}, Стих {safeVerse}
               </span>
@@ -313,7 +313,7 @@ export function ScriptureSyncModal({
                   type="button"
                   onClick={() => setBookmarked((v) => !v)}
                   className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                    bookmarked ? 'bg-[#D4AF37] text-[#080A0F]' : 'text-[#8C8881] hover:text-[#F5F2EB]'
+                    bookmarked ? 'bg-[#D6B87C] text-[#080A0F]' : 'text-[#8C8881] hover:text-[#F5F2EB]'
                   }`}
                   aria-label="В закладки"
                 >
@@ -338,7 +338,7 @@ export function ScriptureSyncModal({
             </blockquote>
 
             {notice && (
-              <p className="text-xs text-[#E5C158] bg-[#0B0E14] px-3 py-1.5 rounded-lg text-center" role="status">
+              <p className="text-xs text-[#E7CFA2] bg-[#0B0E14] px-3 py-1.5 rounded-lg text-center" role="status">
                 {notice}
               </p>
             )}
@@ -358,7 +358,7 @@ export function ScriptureSyncModal({
                 type="button"
                 disabled={safeChapter >= totalChapters && safeVerse >= totalVerses}
                 onClick={() => handleStepVerse(1)}
-                className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] disabled:opacity-35 text-xs font-semibold text-[#080A0F] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="flex-1 min-h-[44px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-35 text-xs font-semibold text-[#080A0F] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>Следующий стих</span>
                 <ChevronRight className="w-4 h-4" />
@@ -381,7 +381,7 @@ export function ScriptureSyncModal({
                   }}
                   className="min-h-[44px] px-3.5 rounded-xl bg-[#171C2A] hover:bg-[#1F2537] border border-white/[0.08] text-xs font-medium text-[#DFD8CA] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <MessageSquareQuote className="w-4 h-4 text-[#C9A84C]" />
+                  <MessageSquareQuote className="w-4 h-4 text-[#C8B99B]" />
                   <span>В чат</span>
                 </button>
               )}
@@ -391,7 +391,7 @@ export function ScriptureSyncModal({
 
         {/* Full Chapter Reader Drawer */}
         <details className="rounded-xl bg-[#090C12] border border-white/[0.08] p-3.5">
-          <summary className="text-xs font-medium text-[#C9A84C] cursor-pointer select-none">
+          <summary className="text-xs font-medium text-[#C8B99B] cursor-pointer select-none">
             Читать главу {safeChapter} целиком ({book.title} · {totalVerses} стихов)
           </summary>
           <div className="mt-3 space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -408,11 +408,11 @@ export function ScriptureSyncModal({
                   }}
                   className={`w-full text-left px-3 py-2 rounded-xl text-xs leading-relaxed cursor-pointer transition-colors ${
                     isActive
-                      ? 'bg-[#D4AF37]/18 text-[#FFF6E0] border border-[#D4AF37]/45'
+                      ? 'bg-[#D6B87C]/18 text-[#FFF6E0] border border-[#D6B87C]/45'
                       : 'text-[#CFC7B7] hover:bg-white/[0.04]'
                   }`}
                 >
-                  <span className="font-mono font-semibold text-[#C9A84C] mr-2">{v}</span>
+                  <span className="font-mono font-semibold text-[#C8B99B] mr-2">{v}</span>
                   <span>{text}</span>
                 </button>
               );

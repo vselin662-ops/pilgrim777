@@ -314,6 +314,9 @@ fs::path default_data_dir() {
   }
   const char* home = std::getenv("USERPROFILE");
   return fs::path((home && *home) ? home : ".") / "Piligrim";
+#elif defined(__APPLE__)
+  const char* home = std::getenv("HOME");
+  return fs::path((home && *home) ? home : ".") / "Library" / "Application Support" / "Piligrim";
 #else
   const char* xdg = std::getenv("XDG_DATA_HOME");
   if (xdg && *xdg) {
@@ -1450,6 +1453,21 @@ bool launch_desktop_window(const std::string& url, uint16_t width, uint16_t heig
   }
   HINSTANCE h = ::ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
   return reinterpret_cast<intptr_t>(h) > 32;
+#elif defined(__APPLE__)
+  const std::string geom = "--window-size=" + std::to_string(width) + "," + std::to_string(height);
+  const char* mac_apps[] = {
+      "/Applications/Google Chrome.app",
+      "/Applications/Microsoft Edge.app",
+      "/Applications/Brave Browser.app"};
+  for (const char* app : mac_apps) {
+    std::error_code ec;
+    if (fs::exists(app, ec)) {
+      const std::string cmd = std::string("open -na \"") + app + "\" --args --app=" + url + " " + geom + " >/dev/null 2>&1 &";
+      return std::system(cmd.c_str()) == 0;
+    }
+  }
+  const std::string fallback = "open " + url + " >/dev/null 2>&1 &";
+  return std::system(fallback.c_str()) == 0;
 #else
   const std::string geom = "--window-size=" + std::to_string(width) + "," + std::to_string(height);
   const char* candidates[] = {

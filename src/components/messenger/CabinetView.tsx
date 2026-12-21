@@ -103,7 +103,7 @@ export function CabinetView({
       {/* Compact Executive Profile Identity Header */}
       <div className="px-4 sm:px-6 py-5 bg-[#0C0F18] border-b border-white/[0.07]">
         <div className="max-w-3xl mx-auto flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full p-[1.5px] bg-gradient-to-br from-[#E5C158] to-[#7A6126] shrink-0">
+          <div className="w-16 h-16 rounded-full p-[1.5px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648] shrink-0">
             <div className="w-full h-full rounded-full bg-[#080A0F] overflow-hidden flex items-center justify-center">
               {profile.avatarDataUrl ? (
                 <img
@@ -113,7 +113,7 @@ export function CabinetView({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <User className="w-7 h-7 text-[#C9A84C]" />
+                <User className="w-7 h-7 text-[#C8B99B]" />
               )}
             </div>
           </div>
@@ -122,7 +122,7 @@ export function CabinetView({
             <h2 className="text-lg sm:text-xl font-semibold text-[#F5F2EB] truncate">
               {profile.firstName} {profile.lastName}
             </h2>
-            <p className="text-[13px] font-medium text-[#C9A84C] truncate">{ministry.title}</p>
+            <p className="text-[13px] font-medium text-[#C8B99B] truncate">{ministry.title}</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#8C8881]">
               <span className="inline-flex items-center gap-1 truncate">
                 <Church className="w-3.5 h-3.5 shrink-0" />
@@ -137,7 +137,7 @@ export function CabinetView({
             type="button"
             onClick={onOpenProfileSetup}
             aria-label="Редактировать профиль"
-            className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.05] text-[#C9A84C] flex items-center justify-center shrink-0 cursor-pointer"
+            className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.05] text-[#C8B99B] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <Edit3 className="w-5 h-5" />
           </button>
@@ -164,12 +164,12 @@ export function CabinetView({
               type="button"
               onClick={() => setSubTab(tab.id)}
               className={`min-h-[46px] px-2 text-[13px] sm:text-[14px] font-medium whitespace-nowrap relative cursor-pointer transition-colors ${
-                active ? 'text-[#E5C158]' : 'text-[#8C8881] hover:text-[#DFD8CA]'
+                active ? 'text-[#E7CFA2]' : 'text-[#8C8881] hover:text-[#DFD8CA]'
               }`}
             >
               <span>{tab.label}</span>
               {active && (
-                <span className="absolute bottom-0 left-3 right-3 h-[2px] bg-[#D4AF37] rounded-full" />
+                <span className="absolute bottom-0 left-3 right-3 h-[2px] bg-[#D6B87C] rounded-full" />
               )}
             </button>
           );
@@ -190,14 +190,14 @@ export function CabinetView({
                 <div className="text-[15px] font-medium text-[#F5F2EB]">
                   Личный крипто-ID
                 </div>
-                <div className="font-mono text-xs text-[#C9A84C] truncate">
+                <div className="font-mono text-xs text-[#C8B99B] truncate">
                   {profile.userId}
                 </div>
               </div>
               <div className="inline-flex items-center gap-1.5 text-xs text-[#8C8881] shrink-0">
                 <span>{copiedId ? 'Скопировано' : 'Копировать'}</span>
                 {copiedId ? (
-                  <Check className="w-4 h-4 text-[#E5C158]" />
+                  <Check className="w-4 h-4 text-[#E7CFA2]" />
                 ) : (
                   <Copy className="w-4 h-4" />
                 )}
@@ -211,7 +211,7 @@ export function CabinetView({
               className="w-full min-h-[60px] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.02] cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <Edit3 className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                <Edit3 className="w-5 h-5 text-[#C8B99B] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[15px] font-medium text-[#F5F2EB]">
                     Имя, церковь и служение
@@ -228,7 +228,7 @@ export function CabinetView({
             <div className="min-h-[64px] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 {profile.quietModeEnabled ? (
-                  <Moon className="w-5 h-5 text-[#E5C158] shrink-0" />
+                  <Moon className="w-5 h-5 text-[#E7CFA2] shrink-0" />
                 ) : (
                   <BellOff className="w-5 h-5 text-[#8C8881] shrink-0" />
                 )}
@@ -248,7 +248,7 @@ export function CabinetView({
                 aria-label="Переключить Тихие часы"
                 onClick={onToggleQuietMode}
                 className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                  profile.quietModeEnabled ? 'bg-[#D4AF37]' : 'bg-[#222736]'
+                  profile.quietModeEnabled ? 'bg-[#D6B87C]' : 'bg-[#222736]'
                 }`}
               >
                 <span
@@ -266,7 +266,7 @@ export function CabinetView({
               className="w-full min-h-[60px] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.02] cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <UserCheck className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                <UserCheck className="w-5 h-5 text-[#C8B99B] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[15px] font-medium text-[#F5F2EB]">
                     Круг доверия ({profile.trustedCircleIds.length} из 5)
@@ -301,7 +301,7 @@ export function CabinetView({
               className="w-full min-h-[60px] px-4 py-3.5 rounded-xl bg-[#0E121B] hover:bg-[#141926] border border-white/[0.08] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <QrCode className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                <QrCode className="w-5 h-5 text-[#C8B99B] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[15px] font-medium text-[#F5F2EB]">
                     Пригласить по QR-коду
@@ -331,7 +331,7 @@ export function CabinetView({
             {/* Rubles Reward & Support Balance (zero SLNC) */}
             <div className="px-4 sm:px-6 py-4 border-b border-white/[0.06] flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <Wallet className="w-5 h-5 text-[#C9A84C]" />
+                <Wallet className="w-5 h-5 text-[#C8B99B]" />
                 <div>
                   <div className="text-[15px] font-medium text-[#F5F2EB]">
                     Вознаграждения служения
@@ -341,7 +341,7 @@ export function CabinetView({
                   </div>
                 </div>
               </div>
-              <span className="font-mono text-sm font-semibold text-[#E5C158] tabular-nums">
+              <span className="font-mono text-sm font-semibold text-[#E7CFA2] tabular-nums">
                 {profile.rewardBalanceRub.toLocaleString('ru-RU')} ₽
               </span>
             </div>
@@ -353,7 +353,7 @@ export function CabinetView({
               <button
                 type="button"
                 onClick={() => setNewCampOpen((v) => !v)}
-                className="min-h-[34px] px-3 rounded-lg border border-[#D4AF37]/45 text-xs font-medium text-[#E5C158] inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[34px] px-3 rounded-lg border border-[#D6B87C]/45 text-xs font-medium text-[#E7CFA2] inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{newCampOpen ? 'Отмена' : 'Открыть сбор'}</span>
@@ -386,7 +386,7 @@ export function CabinetView({
                 <button
                   type="button"
                   onClick={handleSubmitCampaign}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#D4AF37] text-[#080A0F] text-xs font-semibold cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#D6B87C] text-[#080A0F] text-xs font-semibold cursor-pointer"
                 >
                   Опубликовать сбор в рублях
                 </button>
@@ -425,12 +425,12 @@ export function CabinetView({
                             {owner ? `${owner.firstName} ${owner.lastName}` : camp.ownerName}
                           </div>
                         </div>
-                        <HeartHandshake className="w-4 h-4 text-[#C9A84C] shrink-0 mt-1" />
+                        <HeartHandshake className="w-4 h-4 text-[#C8B99B] shrink-0 mt-1" />
                       </div>
 
                       <div className="space-y-1.5">
                         <div className="flex justify-between text-xs tabular-nums">
-                          <span className="text-[#C9A84C] font-medium">
+                          <span className="text-[#C8B99B] font-medium">
                             {camp.collectedRub.toLocaleString('ru-RU')} ₽ ({pct}%)
                           </span>
                           <span className="text-[#8C8881]">
@@ -439,7 +439,7 @@ export function CabinetView({
                         </div>
                         <div className="h-[3px] rounded-full bg-white/[0.08] overflow-hidden">
                           <div
-                            className="h-full bg-[#D4AF37]"
+                            className="h-full bg-[#D6B87C]"
                             style={{ width: `${pct}%` }}
                           />
                         </div>

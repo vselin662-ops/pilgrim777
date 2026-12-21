@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +17,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -37,6 +39,7 @@ class MainActivity : Activity() {
         private const val RELAY_BASE_URL = "http://37.18.102.64:8095"
         private const val REQ_VPN_PREP = 1
         private const val REQ_MEDIA_PERMS = 102
+        private const val REQ_FILE_CHOOSER = 103
 
         const val PREFS_NAME = "piligrim_prefs"
         const val KEY_SERVER_IP = "server_ip"
@@ -57,6 +60,7 @@ class MainActivity : Activity() {
     private var lastStatus = ""
     private var pageReady = false
     private var pendingPermissionRequest: PermissionRequest? = null
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     @Volatile
     private var messengerPolling = false
@@ -211,6 +215,40 @@ class MainActivity : Activity() {
                 override fun onPermissionRequestCanceled(request: PermissionRequest?) {
                     if (pendingPermissionRequest == request) {
                         pendingPermissionRequest = null
+                    }
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    callback: ValueCallback<Array<Uri>>?,
+                    params: FileChooserParams?
+                ): Boolean {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = callback
+                    return try {
+                        val intent = params?.createIntent()
+                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                            }
+                        startActivityForResult(intent, REQ_FILE_CHOOSER)
+                        true
+                    } catch (_: Throwable) {
+                        try {
+                            val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                            }
+                            startActivityForResult(
+                                Intent.createChooser(fallback, "Выберите файл"),
+                                REQ_FILE_CHOOSER
+                            )
+                            true
+                        } catch (_: Throwable) {
+                            filePathCallback?.onReceiveValue(null)
+                            filePathCallback = null
+                            false
+                        }
                     }
                 }
             }
@@ -389,6 +427,16 @@ class MainActivity : Activity() {
         super.onActivityResult(q, c, d)
         if (q == REQ_VPN_PREP && c == RESULT_OK) {
             startForegroundService(Intent(this, Sln1VpnService::class.java))
+            return
+        }
+        if (q == REQ_FILE_CHOOSER) {
+            val cb = filePathCallback
+            filePathCallback = null
+            if (cb != null) {
+                val results = WebChromeClient.FileChooserParams.parseResult(c, d)
+                    ?: if (c == RESULT_OK && d?.data != null) arrayOf(d.data!!) else null
+                cb.onReceiveValue(results)
+            }
         }
     }
 
@@ -397,6 +445,8 @@ class MainActivity : Activity() {
         messengerPollThread?.interrupt()
         pendingPermissionRequest?.deny()
         pendingPermissionRequest = null
+        filePathCallback?.onReceiveValue(null)
+        filePathCallback = null
         handler.removeCallbacks(pollRunnable)
         super.onDestroy()
     }

@@ -18,7 +18,7 @@ export function QuorumVoteCard({ request, onVote }: QuorumVoteCardProps) {
   return (
     <div className="rounded-2xl bg-[#10141E] border border-white/[0.08] p-4 space-y-3 max-w-md mx-auto">
       <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-full p-[1px] bg-gradient-to-br from-[#E5C158] to-[#7A6126] shrink-0">
+        <div className="w-10 h-10 rounded-full p-[1px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648] shrink-0">
           <div className="w-full h-full rounded-full bg-[#080A0F] flex items-center justify-center overflow-hidden">
             {request.applicantAvatar ? (
               <img
@@ -28,18 +28,18 @@ export function QuorumVoteCard({ request, onVote }: QuorumVoteCardProps) {
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <User className="w-4 h-4 text-[#C9A84C]" />
+              <User className="w-4 h-4 text-[#C8B99B]" />
             )}
           </div>
         </div>
 
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#C9A84C]">
+            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#C8B99B]">
               Соборное одобрение
             </span>
             {isApproved && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C158]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E7CFA2]">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Гость чата
               </span>
@@ -48,7 +48,7 @@ export function QuorumVoteCard({ request, onVote }: QuorumVoteCardProps) {
 
           <p className="text-sm text-[#F5F2EB] leading-snug">
             <span className="font-semibold">{request.applicantName}</span> из служения{' '}
-            <span className="text-[#C9A84C]">«{request.applicantMinistryTitle}»</span> просит разрешение войти в чат
+            <span className="text-[#C8B99B]">«{request.applicantMinistryTitle}»</span> просит разрешение войти в чат
           </p>
         </div>
       </div>
@@ -56,20 +56,20 @@ export function QuorumVoteCard({ request, onVote }: QuorumVoteCardProps) {
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs">
           <span className="text-[#8C8881]">Кворум совета</span>
-          <span className="font-mono font-semibold text-[#C9A84C] tabular-nums">
+          <span className="font-mono font-semibold text-[#C8B99B] tabular-nums">
             {Math.min(request.approvals, request.requiredVotes)} / {request.requiredVotes}
           </span>
         </div>
         <div className="h-[3px] rounded-full bg-white/[0.08] overflow-hidden">
           <div
-            className="h-full bg-[#D4AF37] transition-all duration-300"
+            className="h-full bg-[#D6B87C] transition-all duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>
       </div>
 
       {isApproved ? (
-        <div className="text-xs text-[#C9A84C] border-l-2 border-[#D4AF37] pl-3 py-0.5">
+        <div className="text-xs text-[#C8B99B] border-l-2 border-[#D6B87C] pl-3 py-0.5">
           Кворум достигнут ({request.requiredVotes} / {request.requiredVotes}). Участник добавлен с бейджем «Гость чата».
         </div>
       ) : isRejected ? (
@@ -84,8 +84,8 @@ export function QuorumVoteCard({ request, onVote }: QuorumVoteCardProps) {
             onClick={() => onVote(request.id, 'approve')}
             className={`flex-1 min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap border ${
               request.myVote === 'approve'
-                ? 'bg-[#D4AF37] text-[#080A0F] border-[#D4AF37]'
-                : 'bg-transparent hover:bg-[#D4AF37]/12 border-[#D4AF37]/45 text-[#E5C158] disabled:opacity-50'
+                ? 'bg-[#D6B87C] text-[#080A0F] border-[#D6B87C]'
+                : 'bg-transparent hover:bg-[#D6B87C]/12 border-[#D6B87C]/45 text-[#E7CFA2] disabled:opacity-50'
             }`}
           >
             <Check className="w-3.5 h-3.5 shrink-0" />

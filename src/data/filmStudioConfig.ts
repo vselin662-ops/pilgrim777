@@ -1,0 +1,748 @@
+import type { AppLanguage } from '../types/piligrim';
+import type {
+  CameraMove,
+  FilmAct,
+  FilmAspectRatio,
+  FilmProject,
+  FilmShot,
+  FilmStepId,
+  ShotPlan,
+  ShotStatus,
+  StudioMode,
+  TransitionStyle,
+} from '../types/filmStudio';
+
+export interface StudioStepMeta {
+  id: FilmStepId;
+  index: string;
+  labelRu: string;
+  labelEn: string;
+  hintRu: string;
+  hintEn: string;
+}
+
+export const ALL_STUDIO_STEPS: StudioStepMeta[] = [
+  {
+    id: 'idea',
+    index: '01',
+    labelRu: 'Идея фильма',
+    labelEn: 'Idea',
+    hintRu: 'Коротко расскажите о чём история, выберите длительность и нажмите одну кнопку — студия сама соберёт основу.',
+    hintEn: 'Briefly tell what the story is about, pick a length, and tap one button to build the foundation.',
+  },
+  {
+    id: 'script',
+    index: '02',
+    labelRu: 'Сценарий и акты',
+    labelEn: 'Script & Acts',
+    hintRu: 'Нажмите «Собрать сценарий», чтобы получить готовую структуру настоящего фильма — потом просто правьте под себя.',
+    hintEn: 'Tap “Build Script” for a complete Hollywood-style structure — then customize any scene in plain words.',
+  },
+  {
+    id: 'cast',
+    index: '03',
+    labelRu: 'Герои и аватары',
+    labelEn: 'Cast & Avatars',
+    hintRu: 'Загрузите фото каждого героя прямо с устройства — так он будет выглядеть одинаково во всех сценах.',
+    hintEn: 'Upload a photo for each hero so their face and style stay consistent across every scene.',
+  },
+  {
+    id: 'lookbook',
+    index: '04',
+    labelRu: 'Места и стиль',
+    labelEn: 'Locations & Look',
+    hintRu: 'Добавьте свои фотографии мест, чтобы задать свет, эпоху и настроение всего фильма.',
+    hintEn: 'Upload reference photos for locations to set the light, era, and mood of your film.',
+  },
+  {
+    id: 'storyboard',
+    index: '05',
+    labelRu: 'Раскадровка',
+    labelEn: 'Storyboard',
+    hintRu: 'Нажмите «Разбить на шоты» — студия превратит сцену в понятную последовательность кадров.',
+    hintEn: 'Tap “Auto-Break into Shots” to turn any scene into an ordered shot list.',
+  },
+  {
+    id: 'frame2frame',
+    index: '06',
+    labelRu: 'Кадр → Кадр',
+    labelEn: 'Frame → Frame',
+    hintRu: 'Загрузите два фото (начало и конец) и нажмите «Создать переход» — посмотрите живой видеопереход прямо здесь.',
+    hintEn: 'Upload a start and end photo, tap “Create Transition”, and preview smooth motion right inside the studio.',
+  },
+  {
+    id: 'audio',
+    index: '07',
+    labelRu: 'Звук и голоса',
+    labelEn: 'Sound & Voice',
+    hintRu: 'Здесь собраны все реплики ваших героев и список музыки для сцен.',
+    hintEn: 'All character dialogue lines and soundtrack cues live here.',
+  },
+  {
+    id: 'timeline',
+    index: '08',
+    labelRu: 'Монтаж',
+    labelEn: 'Timeline',
+    hintRu: 'Меняйте шоты местами и нажмите «Посмотреть сборку», чтобы увидеть готовый ритм сцены.',
+    hintEn: 'Reorder shots and press “Play Cut” to experience the pacing of your film.',
+  },
+  {
+    id: 'export',
+    index: '09',
+    labelRu: 'Готово / Экспорт',
+    labelEn: 'Export',
+    hintRu: 'Скачайте готовый план фильма (.txt) или полный пакет проекта для подключения видео-модели.',
+    hintEn: 'Download the clean film bible (.txt) or project package ready for render engines.',
+  },
+];
+
+export function getStepsForMode(mode: StudioMode): StudioStepMeta[] {
+  if (mode === 'photo') {
+    return ALL_STUDIO_STEPS.filter((s) => ['idea', 'lookbook', 'export'].includes(s.id));
+  }
+  if (mode === 'frame2frame') {
+    return ALL_STUDIO_STEPS.filter((s) =>
+      ['frame2frame', 'audio', 'timeline', 'export'].includes(s.id)
+    );
+  }
+  if (mode === 'short') {
+    return ALL_STUDIO_STEPS.filter((s) =>
+      ['idea', 'script', 'cast', 'storyboard', 'frame2frame', 'audio', 'timeline', 'export'].includes(
+        s.id
+      )
+    );
+  }
+  return ALL_STUDIO_STEPS;
+}
+
+export const SHOT_PLAN_LABELS: Record<ShotPlan, { ru: string; en: string }> = {
+  wide: { ru: 'Вся сцена (общий)', en: 'Wide' },
+  medium: { ru: 'По пояс (средний)', en: 'Medium' },
+  close: { ru: 'Лицо (крупный)', en: 'Close-up' },
+  detail: { ru: 'Деталь', en: 'Detail' },
+  aerial: { ru: 'Сверху (с воздуха)', en: 'Aerial' },
+};
+
+export const CAMERA_MOVE_LABELS: Record<CameraMove, { ru: string; en: string }> = {
+  static: { ru: 'Камера стоит', en: 'Static' },
+  'dolly-in': { ru: 'Подъезжает ближе', en: 'Dolly in' },
+  'dolly-out': { ru: 'Отъезжает назад', en: 'Dolly out' },
+  pan: { ru: 'Поворот в сторону', en: 'Pan' },
+  tracking: { ru: 'Идёт за героем', en: 'Tracking' },
+  handheld: { ru: 'Живая съёмка с руки', en: 'Handheld' },
+};
+
+export const TRANSITION_STYLE_LABELS: Record<TransitionStyle, { ru: string; en: string }> = {
+  smooth: { ru: 'Плавный переход', en: 'Smooth morph' },
+  'dolly-in': { ru: 'Наезд камеры', en: 'Camera push' },
+  pan: { ru: 'Проезд вбок', en: 'Lateral glide' },
+  dynamic: { ru: 'Динамичный', en: 'Dynamic' },
+  gentle: { ru: 'Медленное дыхание', en: 'Slow drift' },
+};
+
+export const SHOT_STATUS_LABELS: Record<ShotStatus, { ru: string; en: string }> = {
+  idea: { ru: 'Задумка', en: 'Idea' },
+  keyframe: { ru: 'Фото готовы', en: 'Frames ready' },
+  video: { ru: 'Переход готов', en: 'Motion ready' },
+  audio: { ru: 'Озвучено', en: 'Voiced' },
+  timeline: { ru: 'В монтаже', en: 'In cut' },
+};
+
+export function makeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function detectStudioIntent(input: string): StudioMode {
+  const lower = input.toLowerCase();
+  if (/кадр в кадр|два фото|две фото|оживи|из фото|переход|frame to frame|morph/.test(lower)) {
+    return 'frame2frame';
+  }
+  if (
+    /фото|постер|обложк|картинк|референс|портрет|афиш|photo|poster|still|reference/.test(lower) &&
+    !/фильм|сериал|час|ролик|тизер|трейлер|клип|сценари|film|movie|series|teaser|trailer/.test(lower)
+  ) {
+    return 'photo';
+  }
+  if (
+    /тизер|трейлер|триллер|клип|ролик|15|30|60|сек|коротк|teaser|trailer|clip|short|reel/.test(lower) &&
+    !/полн|метр|сериал|час|90|120|feature|hour/.test(lower)
+  ) {
+    return 'short';
+  }
+  return 'film';
+}
+
+export function formatRuntimeSeconds(totalSec: number): string {
+  const safe = Math.max(0, Math.round(totalSec));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Generates a real, scaled 3-Act Hollywood-style outline (8 sequences for feature films)
+ * with realistic minute allocations so anyone can go from 1 sentence to a structured movie in 1 click.
+ */
+export function generateStructuredActs(project: FilmProject, lang: AppLanguage): FilmAct[] {
+  const isEn = lang === 'en';
+  const locId = project.locations[0]?.id ?? '';
+  const ideaSnippet = project.logline.trim() || project.title.trim();
+
+  if (project.mode === 'short') {
+    const actId = makeId('act');
+    return [
+      {
+        id: actId,
+        title: isEn ? 'Short Story Arc' : 'План ролика',
+        goal: isEn
+          ? 'Instant hook, tension build, and memorable final image.'
+          : 'Мгновенная зацепка, нарастание и запоминающийся финал.',
+        scenes: [
+          {
+            id: makeId('scn'),
+            title: isEn ? '01. Hook (first 5 sec)' : '01. Зацепка (первые 5 сек)',
+            locationId: locId,
+            timeOfDay: isEn ? 'Dusk' : 'Сумерки',
+            summary: ideaSnippet,
+            scriptText: ideaSnippet
+              ? `${ideaSnippet} — начинается с неожиданной детали, притягивающей взгляд.`
+              : isEn
+                ? 'Striking opening image that raises one immediate question.'
+                : 'Сильный первый кадр, который сразу рождает вопрос у зрителя.',
+          },
+          {
+            id: makeId('scn'),
+            title: isEn ? '02. Escalation' : '02. Разгон и напряжение',
+            locationId: locId,
+            timeOfDay: isEn ? 'Night' : 'Ночь',
+            summary: '',
+            scriptText: isEn
+              ? 'Fast rhythm, rising sound, closer faces and decisive movement.'
+              : 'Ускоряется ритм, музыка нарастает, планы становятся крупнее.',
+          },
+          {
+            id: makeId('scn'),
+            title: isEn ? '03. Final Hit & Title' : '03. Финальный аккорд и титр',
+            locationId: locId,
+            timeOfDay: isEn ? 'Dawn' : 'Рассвет',
+            summary: '',
+            scriptText: isEn
+              ? 'Sudden quiet moment, lasting hero frame, and title reveal.'
+              : 'Резкая тишина, выразительный финальный кадр и название.',
+          },
+        ],
+      },
+    ];
+  }
+
+  // Feature film scaled to targetMinutes (e.g., 20, 60, 90, 120 min)
+  const totalMin = Math.max(15, project.targetMinutes || 90);
+  const a1 = Math.round(totalMin * 0.25);
+  const a2 = Math.round(totalMin * 0.5);
+  const a3 = Math.max(5, totalMin - a1 - a2);
+
+  return [
+    {
+      id: makeId('act'),
+      title: isEn ? `Act I — The Beginning (${a1} min)` : `Акт I — Завязка (${a1} мин)`,
+      goal: isEn
+        ? 'Introduce the hero, their ordinary world, and the event that starts the journey.'
+        : 'Познакомить с героем, показать его мир и событие, после которого нельзя жить по-старому.',
+      scenes: [
+        {
+          id: makeId('scn'),
+          title: isEn ? '1. Opening Image' : '1. Первый образ фильма',
+          locationId: locId,
+          timeOfDay: isEn ? 'Dawn' : 'Рассвет',
+          minutesEstimate: Math.max(2, Math.round(a1 * 0.2)),
+          summary: ideaSnippet,
+          scriptText: ideaSnippet
+            ? `${ideaSnippet}. Камера медленно открывает атмосферу мира.`
+            : isEn
+              ? 'Show the mood and core world of the film in silence.'
+              : 'Показываем атмосферу мира без лишних слов.',
+        },
+        {
+          id: makeId('scn'),
+          title: isEn ? '2. The Call / Inciting Event' : '2. Событие, которое всё меняет',
+          locationId: locId,
+          timeOfDay: isEn ? 'Day' : 'День',
+          minutesEstimate: Math.max(3, Math.round(a1 * 0.4)),
+          summary: '',
+          scriptText: isEn
+            ? 'An unexpected message, encounter, or loss forces the hero to act.'
+            : 'Неожиданное известие, встреча или испытание вырывает героя из привычной жизни.',
+        },
+        {
+          id: makeId('scn'),
+          title: isEn ? '3. Crossing the Threshold' : '3. Решение идти в путь',
+          locationId: locId,
+          timeOfDay: isEn ? 'Evening' : 'Вечер',
+          minutesEstimate: Math.max(3, Math.round(a1 * 0.4)),
+          summary: '',
+          scriptText: isEn
+            ? 'The hero makes a clear choice and leaves the safe zone behind.'
+            : 'Герой принимает решение и делает первый шаг в неизвестность.',
+        },
+      ],
+    },
+    {
+      id: makeId('act'),
+      title: isEn ? `Act II — The Journey & Crisis (${a2} min)` : `Акт II — Испытания и поворот (${a2} мин)`,
+      goal: isEn
+        ? 'Allies, escalating obstacles, midpoint revelation, and the darkest hour.'
+        : 'Союзники, всё более трудные препятствия, большой поворот в середине и момент кризиса.',
+      scenes: [
+        {
+          id: makeId('scn'),
+          title: isEn ? '4. First Trials & Allies' : '4. Первые трудности и союзники',
+          locationId: locId,
+          timeOfDay: isEn ? 'Day' : 'День',
+          minutesEstimate: Math.max(4, Math.round(a2 * 0.25)),
+          summary: '',
+          scriptText: isEn
+            ? 'The hero tests new rules, meets companions, and faces early failures.'
+            : 'Герой сталкивается с первыми препятствиями и встречает тех, кто поможет или предаст.',
+        },
+        {
+          id: makeId('scn'),
+          title: isEn ? '5. Midpoint Turn' : '5. Главный поворот середины',
+          locationId: locId,
+          timeOfDay: isEn ? 'Night' : 'Ночь',
+          minutesEstimate: Math.max(4, Math.round(a2 * 0.25)),
+          summary: '',
+          scriptText: isEn
+            ? 'A major truth is revealed — the stakes suddenly double.'
+            : 'Раскрывается правда, которая меняет понимание всей истории — ставки удваиваются.',
+        },
+        {
+          id: makeId('scn'),
+          title: isEn ? '6. Pressure & Loss' : '6. Давление и потеря',
+          locationId: locId,
+          timeOfDay: isEn ? 'Storm / Dusk' : 'Ненастье / Сумерки',
+          minutesEstimate: Math.max(4, Math.round(a2 * 0.25)),
+          summary: '',
+          scriptText: isEn
+            ? 'The plan collapses and the hero confronts their deepest weakness.'
+            : 'План рушится — герой остаётся один на один со своим главным страхом.',
+        },
+        {
+          id: makeId('scn'),
+          title: isEn ? '7. Quiet Awakening' : '7. Тишина перед выбором',
+          locationId: locId,
+          timeOfDay: isEn ? 'Night' : 'Ночь',
+          minutesEstimate: Math.max(3, Math.round(a2 * 0.25)),
+          summary: '',
+          scriptText: isEn
+            ? 'One honest conversation sparks the resolve to finish the journey.'
+            : 'Короткий честный разговор даёт герою силы идти до конца.',
+        },
+      ],
+    },
+    {
+      id: makeId('act'),
+      title: isEn ? `Act III — Climax & Finale (${a3} min)` : `Акт III — Кульминация и финал (${a3} мин)`,
+      goal: isEn
+        ? 'Final decisive test, emotional payoff, and closing image.'
+        : 'Решающий момент, цена победы и сильный финальный образ.',
+      scenes: [
+        {
+          id: makeId('scn'),
+          title: isEn ? '8. The Climax' : '8. Главная кульминация',
+          locationId: locId,
+          timeOfDay: isEn ? 'Night / Dawn' : 'Ночь / Рассвет',
+          minutesEstimate: Math.max(4, Math.round(a3 * 0.6)),
+          summary: '',
+          scriptText: isEn
+            ? 'Everything converges in the final confrontation and the hero’s defining choice.'
+            : 'Все линии истории сходятся в одной точке — герой совершает главный поступок.',
+        },
+        {
+          id: makeId('scn'),
+          title: isEn ? '9. Closing Image' : '9. Финальный образ',
+          locationId: locId,
+          timeOfDay: isEn ? 'Morning' : 'Утро',
+          minutesEstimate: Math.max(2, Math.round(a3 * 0.4)),
+          summary: '',
+          scriptText: isEn
+            ? 'Mirror the opening scene to show how deeply the hero and world have changed.'
+            : 'Рифма с первым кадром фильма: зритель ясно видит, как изменился герой.',
+        },
+      ],
+    },
+  ];
+}
+
+/**
+ * Turns a single scene into a crisp 4-shot sequence in 1 click.
+ */
+export function generateShotsForScene(
+  project: FilmProject,
+  actId: string,
+  sceneId: string,
+  lang: AppLanguage
+): FilmShot[] {
+  const isEn = lang === 'en';
+  const scene = project.acts
+    .find((a) => a.id === actId)
+    ?.scenes.find((s) => s.id === sceneId);
+  const hero = project.characters[0];
+  const baseText = scene?.scriptText?.trim() || scene?.summary?.trim() || project.logline.trim();
+  const shortLabel = scene?.title?.slice(0, 26) || (isEn ? 'Scene' : 'Сцена');
+
+  return [
+    {
+      id: makeId('sht'),
+      actId,
+      sceneId,
+      title: `${shortLabel} · 1. ${isEn ? 'Establishing' : 'Вся сцена'}`,
+      durationSec: 5,
+      plan: 'wide',
+      cameraMove: 'dolly-in',
+      visualPrompt: baseText
+        ? `${baseText}`
+        : isEn
+          ? 'Wide view establishing the place, light, and mood.'
+          : 'Общий вид: знакомимся с местом, светом и настроением сцены.',
+      dialogue: '',
+      speakerId: hero?.id ?? '',
+      audioNote: isEn ? 'Room tone / ambience' : 'Звук пространства и ветра',
+      status: 'idea',
+    },
+    {
+      id: makeId('sht'),
+      actId,
+      sceneId,
+      title: `${shortLabel} · 2. ${isEn ? 'Action' : 'Действие'}`,
+      durationSec: 5,
+      plan: 'medium',
+      cameraMove: 'tracking',
+      visualPrompt: isEn
+        ? `${hero?.name || 'Hero'} enters the frame and moves purposefully through the scene.`
+        : `${hero?.name || 'Герой'} появляется в кадре и начинает главное действие сцены.`,
+      dialogue: '',
+      speakerId: hero?.id ?? '',
+      audioNote: isEn ? 'Footsteps & movement' : 'Шаги и живой звук движения',
+      status: 'idea',
+    },
+    {
+      id: makeId('sht'),
+      actId,
+      sceneId,
+      title: `${shortLabel} · 3. ${isEn ? 'Emotion' : 'Эмоция (лицо)'}`,
+      durationSec: 4,
+      plan: 'close',
+      cameraMove: 'static',
+      visualPrompt: isEn
+        ? `Close-up on ${hero?.name || 'the hero'} reacting — subtle emotion in eyes and breathing.`
+        : `Крупный план лица: ${hero?.name || 'герой'} реагирует на происходящее.`,
+      dialogue: '',
+      speakerId: hero?.id ?? '',
+      audioNote: isEn ? 'Soft voice / quiet breath' : 'Тихий голос или дыхание',
+      status: 'idea',
+    },
+    {
+      id: makeId('sht'),
+      actId,
+      sceneId,
+      title: `${shortLabel} · 4. ${isEn ? 'Turn' : 'Деталь / переход'}`,
+      durationSec: 4,
+      plan: 'detail',
+      cameraMove: 'pan',
+      visualPrompt: isEn
+        ? 'Meaningful detail that leads the eye naturally into the next scene.'
+        : 'Выразительная деталь, которая плавно переводит зрителя в следующую сцену.',
+      dialogue: '',
+      speakerId: '',
+      audioNote: isEn ? 'Music bridge' : 'Музыкальная связка',
+      status: 'idea',
+    },
+  ];
+}
+
+export function createProjectSkeleton(
+  mode: StudioMode,
+  rawIdea: string,
+  lang: AppLanguage
+): FilmProject {
+  const isEn = lang === 'en';
+  const trimmed = rawIdea.trim();
+  const titleFromIdea = trimmed
+    ? trimmed.split(/[.!?\n]/)[0].trim().slice(0, 48)
+    : mode === 'photo'
+      ? isEn
+        ? 'New Frame'
+        : 'Новый кадр'
+      : mode === 'frame2frame'
+        ? isEn
+          ? 'Frame to Frame Clip'
+          : 'Видео из двух фото'
+        : mode === 'short'
+          ? isEn
+            ? 'New Short Video'
+            : 'Новый ролик'
+          : isEn
+            ? 'New Feature Film'
+            : 'Новый фильм';
+
+  const now = new Date().toISOString();
+  const actId = makeId('act');
+  const sceneId = makeId('scn');
+  const locId = makeId('loc');
+  const heroId = makeId('chr');
+
+  if (mode === 'frame2frame') {
+    return {
+      id: makeId('prj'),
+      mode: 'frame2frame',
+      title: titleFromIdea,
+      logline: trimmed,
+      genre: isEn ? 'Frame → Frame' : 'Кадр → Кадр',
+      targetMinutes: 0,
+      targetSeconds: 5,
+      aspectRatio: '16:9',
+      visualStyle: isEn ? 'Smooth natural motion between uploaded frames' : 'Плавное живое движение между вашими фото',
+      tone: isEn ? 'Natural' : 'Естественный',
+      activeStep: 'frame2frame',
+      updatedAt: now,
+      acts: [
+        {
+          id: actId,
+          title: isEn ? 'Clip' : 'Ролик',
+          goal: '',
+          scenes: [
+            {
+              id: sceneId,
+              title: isEn ? 'Transition Shot' : 'Переход между фото',
+              locationId: locId,
+              timeOfDay: isEn ? 'Day' : 'День',
+              summary: trimmed,
+              scriptText: trimmed,
+            },
+          ],
+        },
+      ],
+      characters: [],
+      locations: [],
+      shots: [
+        {
+          id: makeId('sht'),
+          actId,
+          sceneId,
+          title: isEn ? 'Transition 1' : 'Переход 1',
+          durationSec: 5,
+          plan: 'medium',
+          cameraMove: 'dolly-in',
+          visualPrompt: trimmed,
+          dialogue: '',
+          speakerId: '',
+          audioNote: '',
+          transitionStyle: 'smooth',
+          transitionNote: trimmed,
+          status: 'idea',
+        },
+      ],
+      soundCues: [],
+    };
+  }
+
+  if (mode === 'photo') {
+    return {
+      id: makeId('prj'),
+      mode: 'photo',
+      title: titleFromIdea,
+      logline: trimmed,
+      genre: isEn ? 'Poster / Reference' : 'Постер / Референс',
+      targetMinutes: 0,
+      targetSeconds: 0,
+      aspectRatio: '16:9',
+      visualStyle: isEn ? 'Soft cinematic light, 35mm texture' : 'Мягкий кино-свет, живая фактура 35 мм',
+      tone: isEn ? 'Atmospheric' : 'Атмосферный',
+      activeStep: 'idea',
+      updatedAt: now,
+      acts: [
+        {
+          id: actId,
+          title: isEn ? 'Frame Sheet' : 'Кадр',
+          goal: '',
+          scenes: [
+            {
+              id: sceneId,
+              title: isEn ? 'Main Frame' : 'Главный кадр',
+              locationId: locId,
+              timeOfDay: isEn ? 'Golden hour' : 'Золотой час',
+              summary: trimmed,
+              scriptText: trimmed,
+            },
+          ],
+        },
+      ],
+      characters: [],
+      locations: [
+        {
+          id: locId,
+          name: isEn ? 'Main Setting' : 'Основная локация',
+          era: isEn ? 'Contemporary' : 'Современность',
+          lighting: isEn ? 'Soft warm light' : 'Мягкий тёплый свет',
+          palette: isEn ? 'Warm ivory & deep shadows' : 'Тёплый свет и глубокие тени',
+          description: '',
+        },
+      ],
+      shots: [
+        {
+          id: makeId('sht'),
+          actId,
+          sceneId,
+          title: isEn ? 'Main Frame' : 'Главный кадр',
+          durationSec: 4,
+          plan: 'wide',
+          cameraMove: 'static',
+          visualPrompt: trimmed,
+          dialogue: '',
+          speakerId: '',
+          audioNote: '',
+          status: 'idea',
+        },
+      ],
+      soundCues: [],
+    };
+  }
+
+  const isShort = mode === 'short';
+  const baseProject: FilmProject = {
+    id: makeId('prj'),
+    mode,
+    title: titleFromIdea,
+    logline: trimmed,
+    genre: isShort ? (isEn ? 'Teaser / Thriller' : 'Тизер / Триллер') : isEn ? 'Drama' : 'Драма',
+    targetMinutes: isShort ? 0 : 90,
+    targetSeconds: isShort ? 30 : 90 * 60,
+    aspectRatio: isShort ? '16:9' : '2.39:1',
+    visualStyle: isEn
+      ? 'Realistic cinema look, warm highlights, calm shadows'
+      : 'Настоящее кино, живой свет, благородные тени',
+    tone: isShort ? (isEn ? 'Intense' : 'Напряжённый') : isEn ? 'Deep & human' : 'Глубокий и живой',
+    activeStep: 'idea',
+    updatedAt: now,
+    acts: [],
+    characters: [
+      {
+        id: heroId,
+        name: isEn ? 'Main Hero' : 'Главный герой',
+        role: isEn ? 'Lead' : 'Главная роль',
+        age: '',
+        appearance: '',
+        costume: '',
+        voiceProfile: isEn ? 'Warm, calm voice' : 'Спокойный, живой голос',
+        notes: '',
+      },
+    ],
+    locations: [
+      {
+        id: locId,
+        name: isEn ? 'Starting Place' : 'Первое место действия',
+        era: isEn ? 'Contemporary' : 'Современность',
+        lighting: isEn ? 'Natural dawn light' : 'Естественный утренний свет',
+        palette: isEn ? 'Deep obsidian & champagne gold' : 'Глубокие тени и тёплый золотой свет',
+        description: '',
+      },
+    ],
+    shots: [],
+    soundCues: [],
+  };
+
+  baseProject.acts = generateStructuredActs(baseProject, lang);
+  const firstAct = baseProject.acts[0];
+  const firstScene = firstAct?.scenes[0];
+  if (firstAct && firstScene) {
+    baseProject.shots = generateShotsForScene(baseProject, firstAct.id, firstScene.id, lang).slice(
+      0,
+      isShort ? 3 : 2
+    );
+  }
+  baseProject.soundCues = [
+    {
+      id: makeId('snd'),
+      title: isEn ? 'Opening Theme' : 'Главная музыкальная тема',
+      type: 'music',
+      sceneId: firstScene?.id ?? '',
+      mood: isShort ? (isEn ? 'Rising tension' : 'Нарастающий ритм') : isEn ? 'Quiet piano & strings' : 'Фортепиано и струнные',
+      note: '',
+    },
+  ];
+  return baseProject;
+}
+
+export function getAspectClass(ratio: FilmAspectRatio): string {
+  switch (ratio) {
+    case '2.39:1':
+      return 'aspect-[239/100]';
+    case '9:16':
+      return 'aspect-[9/16] max-h-[340px] mx-auto';
+    case '1:1':
+      return 'aspect-square max-h-[300px] mx-auto';
+    case '16:9':
+    default:
+      return 'aspect-video';
+  }
+}
+
+export function buildFilmBibleText(project: FilmProject, lang: AppLanguage): string {
+  const isEn = lang === 'en';
+  const lines: string[] = [];
+  lines.push(`${project.title.toUpperCase()}`);
+  lines.push(
+    `${project.genre} · ${project.aspectRatio} · ${
+      project.mode === 'film'
+        ? `${project.targetMinutes} ${isEn ? 'min' : 'мин'}`
+        : project.mode === 'short' || project.mode === 'frame2frame'
+          ? `${project.targetSeconds} ${isEn ? 'sec' : 'сек'}`
+          : isEn
+            ? 'Frame / Poster'
+            : 'Кадр / Постер'
+    }`
+  );
+  if (project.logline) lines.push(`\n${isEn ? 'Idea' : 'Идея'}: ${project.logline}`);
+  if (project.visualStyle) lines.push(`${isEn ? 'Style' : 'Стиль'}: ${project.visualStyle}`);
+
+  if (project.characters.length) {
+    lines.push(`\n=== ${isEn ? 'CHARACTERS' : 'ГЕРОИ И АВАТАРЫ'} ===`);
+    project.characters.forEach((c) => {
+      lines.push(`- ${c.name} (${c.role}${c.avatarDataUrl ? ' · фото загружено' : ''})`);
+      if (c.appearance) lines.push(`  ${c.appearance}`);
+      if (c.voiceProfile) lines.push(`  ${isEn ? 'Voice' : 'Голос'}: ${c.voiceProfile}`);
+    });
+  }
+
+  lines.push(`\n=== ${isEn ? 'SCRIPT & ACTS' : 'СЦЕНАРИЙ И АКТЫ'} ===`);
+  project.acts.forEach((act) => {
+    lines.push(`\n${act.title}`);
+    if (act.goal) lines.push(`  ${act.goal}`);
+    act.scenes.forEach((sc) => {
+      lines.push(`  * ${sc.title} [${sc.timeOfDay}${sc.minutesEstimate ? ` · ~${sc.minutesEstimate} мин` : ''}]`);
+      if (sc.scriptText || sc.summary) lines.push(`    ${sc.scriptText || sc.summary}`);
+    });
+  });
+
+  lines.push(`\n=== ${isEn ? 'SHOTS & FRAME-TO-FRAME' : 'РАСКАДРОВКА И ПЕРЕХОДЫ'} ===`);
+  project.shots.forEach((sh, i) => {
+    lines.push(
+      `${String(i + 1).padStart(3, '0')}. ${sh.title} (${sh.durationSec}s · ${sh.plan} · ${sh.cameraMove})`
+    );
+    if (sh.startFrameUrl || sh.endFrameUrl) {
+      lines.push(
+        `     [${sh.startFrameUrl ? 'Кадр 1: есть' : 'Кадр 1: нет'} → ${
+          sh.endFrameUrl ? 'Кадр 2: есть' : 'Кадр 2: нет'
+        }]`
+      );
+    }
+    if (sh.visualPrompt) lines.push(`     ${sh.visualPrompt}`);
+    if (sh.dialogue) lines.push(`     «${sh.dialogue}»`);
+  });
+
+  return lines.join('\n');
+}

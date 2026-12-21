@@ -141,6 +141,7 @@ interface MessengerHubProps {
   onCloseMessenger?: () => void;
   initialGuestCall?: GuestCallEntry | null;
   onConsumeGuestCall?: () => void;
+  embedded?: boolean;
 }
 
 function nowTimeLabel(): string {
@@ -228,6 +229,7 @@ export function MessengerHub({
   onCloseMessenger,
   initialGuestCall,
   onConsumeGuestCall,
+  embedded = false,
 }: MessengerHubProps) {
   const myCryptoId = useMemo(() => resolveMyCryptoId(), []);
 
@@ -759,7 +761,7 @@ export function MessengerHub({
                 onConsumeGuestCall?.();
                 onCloseMessenger();
               }}
-              className="min-h-[44px] px-2 -ml-2 rounded-lg text-[#C9A84C] hover:bg-white/[0.04] inline-flex items-center gap-1.5 text-sm font-medium cursor-pointer"
+              className="min-h-[44px] px-2 -ml-2 rounded-lg text-[#C8B99B] hover:bg-white/[0.04] inline-flex items-center gap-1.5 text-sm font-medium cursor-pointer"
             >
               <ArrowLeft className="w-5 h-5" />
               <span>Назад</span>
@@ -767,20 +769,20 @@ export function MessengerHub({
           ) : (
             <div className="w-12" />
           )}
-          <h1 className="font-luxury text-lg font-semibold tracking-[0.18em] text-[#E5C158] uppercase">
+          <h1 className="font-luxury text-lg font-semibold tracking-[0.18em] text-[#E7CFA2] uppercase">
             НА ГРАНИ
           </h1>
           <div className="w-12" />
         </header>
 
         <div className="flex-1 flex items-center justify-center px-4 py-8">
-          <div className="w-full max-w-md rounded-3xl bg-[#0D1017] border border-[#D4AF37]/30 p-6 space-y-5 shadow-2xl">
-            <div className="w-14 h-14 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center text-[#E5C158]">
+          <div className="w-full max-w-md rounded-3xl bg-[#0D1017] border border-[#D6B87C]/30 p-6 space-y-5 shadow-2xl">
+            <div className="w-14 h-14 rounded-2xl bg-[#D6B87C]/15 border border-[#D6B87C]/35 flex items-center justify-center text-[#E7CFA2]">
               <Video className="w-7 h-7" />
             </div>
 
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-[#C9A84C]">
+              <div className="text-xs font-medium text-[#C8B99B]">
                 Приглашение в видеозвонок · {initialGuestCall.meetingId}
               </div>
               <h2 className="font-luxury text-2xl font-semibold text-[#F5F2EB]">
@@ -807,14 +809,14 @@ export function MessengerHub({
                   if (e.key === 'Enter') handleGuestEnter();
                 }}
                 placeholder="Например, Василий"
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[#121622] border border-white/[0.1] focus:border-[#D4AF37]/60 text-[15px] text-[#F5F2EB] outline-none"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#121622] border border-white/[0.1] focus:border-[#D6B87C]/60 text-[15px] text-[#F5F2EB] outline-none"
               />
             </div>
 
             <button
               type="button"
               onClick={handleGuestEnter}
-              className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="w-full min-h-[48px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <PhoneCall className="w-4 h-4" />
               <span>Ответить на звонок</span>
@@ -1415,23 +1417,31 @@ export function MessengerHub({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-[#080A0F] text-[#F5F2EB] flex flex-col lg:flex-row">
-      {/* Desktop Left Rail — НА ГРАНИ */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-[#0B0E15] border-r border-white/[0.07] p-4 justify-between">
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-2 px-1">
+    <div
+      className={
+        embedded
+          ? 'relative w-full h-dvh lg:h-[calc(100dvh-3.5rem)] bg-[#080A0F] text-[#F5F2EB] flex flex-col lg:flex-row overflow-hidden'
+          : 'fixed inset-0 z-[70] bg-[#080A0F] text-[#F5F2EB] flex flex-col lg:flex-row'
+      }
+    >
+      {/* Desktop Secondary Column — НА ГРАНИ Conversations & Sub-Navigation */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 bg-[#0A0D14] border-r border-white/[0.07] h-full">
+        <div className="p-4 border-b border-white/[0.07] space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="font-luxury text-lg font-semibold tracking-[0.14em] text-[#E5C158] uppercase whitespace-nowrap">
+              <div className="font-luxury text-lg font-semibold tracking-[0.14em] text-[#E7CFA2] uppercase whitespace-nowrap">
                 НА ГРАНИ
               </div>
-              <div className="text-xs text-[#8C8881]">Чат и видеосвязь</div>
+              <div className="text-xs text-[#8C8881]">
+                {relayOnline === false ? 'Нет связи с сервером' : `На связи · ${recentPeers.length + 1}`}
+              </div>
             </div>
-            {onCloseMessenger && (
+            {!embedded && onCloseMessenger && (
               <button
                 type="button"
                 onClick={onCloseMessenger}
                 aria-label="Вернуться на главный экран"
-                className="min-h-[36px] px-2.5 rounded-lg hover:bg-white/[0.05] text-xs font-medium text-[#C9A84C] inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[34px] px-2.5 rounded-lg hover:bg-white/[0.05] text-xs font-medium text-[#C8B99B] inline-flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Назад</span>
@@ -1439,73 +1449,52 @@ export function MessengerHub({
             )}
           </div>
 
-          <nav className="space-y-1" aria-label="Разделы">
+          {/* Sub-section segmented switcher */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#06080E] border border-white/[0.06]">
             <button
               type="button"
               onClick={() => setSection('chat')}
-              className={`w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-3 text-sm font-medium transition-colors cursor-pointer ${
+              className={`min-h-[34px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                 section === 'chat'
-                  ? 'bg-white/[0.07] text-[#F5F2EB]'
-                  : 'text-[#8C8881] hover:text-[#DFD8CA] hover:bg-white/[0.03]'
+                  ? 'bg-[#171E2E] text-[#E7CFA2]'
+                  : 'text-[#8C8881] hover:text-[#DFD8CA]'
               }`}
             >
-              <span className="flex items-center gap-3">
-                <MessageCircle className={`w-5 h-5 shrink-0 ${section === 'chat' ? 'text-[#E5C158]' : ''}`} />
-                <span>Чаты</span>
-              </span>
+              <span>Чаты</span>
               {totalUnreadCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold tabular-nums">
+                <span className="text-[10px] font-mono tabular-nums text-[#E7CFA2]">
                   {totalUnreadCount}
                 </span>
               )}
             </button>
-
             <button
               type="button"
               onClick={() => setSection('calls')}
-              className={`w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors cursor-pointer ${
+              className={`min-h-[34px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap ${
                 section === 'calls'
-                  ? 'bg-white/[0.07] text-[#F5F2EB]'
-                  : 'text-[#8C8881] hover:text-[#DFD8CA] hover:bg-white/[0.03]'
+                  ? 'bg-[#171E2E] text-[#E7CFA2]'
+                  : 'text-[#8C8881] hover:text-[#DFD8CA]'
               }`}
             >
-              <Video className={`w-5 h-5 shrink-0 ${section === 'calls' ? 'text-[#E5C158]' : ''}`} />
-              <span>Видео и звонки</span>
+              Звонки
             </button>
-
             <button
               type="button"
               onClick={() => setSection('streams')}
-              className={`w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-3 text-sm font-medium transition-colors cursor-pointer ${
+              className={`min-h-[34px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                 section === 'streams'
-                  ? 'bg-white/[0.07] text-[#F5F2EB]'
-                  : 'text-[#8C8881] hover:text-[#DFD8CA] hover:bg-white/[0.03]'
+                  ? 'bg-[#171E2E] text-[#E7CFA2]'
+                  : 'text-[#8C8881] hover:text-[#DFD8CA]'
               }`}
             >
-              <span className="flex items-center gap-3">
-                <Radio className={`w-5 h-5 shrink-0 ${section === 'streams' ? 'text-[#E5C158]' : ''}`} />
-                <span>Стримы</span>
-              </span>
+              <span>Стримы</span>
               {liveStreams.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-rose-600/90 text-white text-[10px] font-bold tabular-nums">
+                <span className="text-[10px] font-mono tabular-nums text-rose-400">
                   {liveStreams.length}
                 </span>
               )}
             </button>
-
-            <button
-              type="button"
-              onClick={() => setSection('card')}
-              className={`w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors cursor-pointer ${
-                section === 'card'
-                  ? 'bg-white/[0.07] text-[#F5F2EB]'
-                  : 'text-[#8C8881] hover:text-[#DFD8CA] hover:bg-white/[0.03]'
-              }`}
-            >
-              <CreditCard className={`w-5 h-5 shrink-0 ${section === 'card' ? 'text-[#E5C158]' : ''}`} />
-              <span>Карта</span>
-            </button>
-          </nav>
+          </div>
 
           <button
             type="button"
@@ -1515,19 +1504,142 @@ export function MessengerHub({
                 isVideo: true,
               })
             }
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full min-h-[40px] px-3.5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <Video className="w-4 h-4 shrink-0" />
             <span>Новая видеовстреча</span>
           </button>
         </div>
 
+        {/* Persistent Conversation & Contacts List */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+          <div className="space-y-1">
+            <div className="px-2 pb-1 flex items-center justify-between text-[11px] text-[#7E7A72]">
+              <span>Диалоги</span>
+              <button
+                type="button"
+                onClick={() => setNewDmModalOpen(true)}
+                className="text-[#C8B99B] hover:text-[#E7CFA2] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Написать</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSection('chat');
+                setActiveRoomId(GENERAL_ROOM_ID);
+              }}
+              className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                section === 'chat' && activeRoomId === GENERAL_ROOM_ID
+                  ? 'bg-[#151B2A] border border-[#D6B87C]/30 text-[#F5F2EB]'
+                  : 'hover:bg-white/[0.04] border border-transparent text-[#CFC8BB]'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-full bg-[#D6B87C]/15 border border-[#D6B87C]/30 flex items-center justify-center text-[#E7CFA2] shrink-0">
+                <MessageCircle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">Общий чат</div>
+                <div className="text-[11px] text-[#8C8881] truncate">Все участники сообщества</div>
+              </div>
+              {(unreadByRoom[GENERAL_ROOM_ID] ?? 0) > 0 && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D6B87C] text-[#080A0F] text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                  {unreadByRoom[GENERAL_ROOM_ID]}
+                </span>
+              )}
+            </button>
+
+            {dmRoomIds.map((rid) => {
+              const pid = peerIdFromRoom(rid);
+              const peer = pid ? recentPeers.find((p) => p.userId === pid) : undefined;
+              const label = peer ? `${peer.firstName} ${peer.lastName}`.trim() : pid || 'Чат';
+              const unread = unreadByRoom[rid] ?? 0;
+              const active = section === 'chat' && activeRoomId === rid;
+              return (
+                <button
+                  key={rid}
+                  type="button"
+                  onClick={() => {
+                    setSection('chat');
+                    setActiveRoomId(rid);
+                  }}
+                  className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#151B2A] border border-[#D6B87C]/30 text-[#F5F2EB]'
+                      : 'hover:bg-white/[0.04] border border-transparent text-[#CFC8BB]'
+                  }`}
+                >
+                  <div className="w-9 h-9 rounded-full bg-[#131824] border border-white/[0.08] flex items-center justify-center text-xs font-semibold text-[#E7CFA2] shrink-0">
+                    {label.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium truncate">{label}</div>
+                    <div className="text-[11px] font-mono text-[#7E7A72] truncate">
+                      {peer?.handle || pid}
+                    </div>
+                  </div>
+                  {unread > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D6B87C] text-[#080A0F] text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                      {unread}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {recentPeers.length > 0 && (
+            <div className="space-y-1 pt-2 border-t border-white/[0.06]">
+              <div className="px-2 pb-1 text-[11px] text-[#7E7A72]">
+                Участники · {recentPeers.length}
+              </div>
+              {recentPeers.slice(0, 12).map((peer) => {
+                const name = `${peer.firstName} ${peer.lastName}`.trim() || peer.userId;
+                return (
+                  <div
+                    key={peer.userId}
+                    className="px-2 py-1.5 rounded-lg hover:bg-white/[0.04] flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openDirectChat(peer.userId, name)}
+                      className="min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="text-xs font-medium text-[#E8E2D7] truncate">{name}</div>
+                      <div className="text-[10px] font-mono text-[#7E7A72] truncate">
+                        {peer.handle || peer.userId}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        startMeeting({
+                          title: name,
+                          isVideo: true,
+                          invitePeerId: peer.userId,
+                        })
+                      }
+                      aria-label={`Видеозвонок ${name}`}
+                      className="w-8 h-8 rounded-lg hover:bg-[#D6B87C]/15 text-[#C8B99B] inline-flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={() => setProfileModalOpen(true)}
-          className="p-2.5 rounded-xl hover:bg-white/[0.04] flex items-center gap-3 text-left cursor-pointer transition-colors"
+          className="p-3 border-t border-white/[0.07] hover:bg-white/[0.04] flex items-center gap-3 text-left cursor-pointer transition-colors"
         >
-          <div className="w-10 h-10 rounded-full p-[1px] bg-gradient-to-br from-[#E5C158] to-[#7A6126] shrink-0">
+          <div className="w-9 h-9 rounded-full p-[1px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648] shrink-0">
             <div className="w-full h-full rounded-full bg-[#080A0F] overflow-hidden flex items-center justify-center">
               {profile.avatarDataUrl ? (
                 <img
@@ -1537,7 +1649,7 @@ export function MessengerHub({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <User className="w-5 h-5 text-[#C9A84C]" />
+                <User className="w-4 h-4 text-[#C8B99B]" />
               )}
             </div>
           </div>
@@ -1560,7 +1672,7 @@ export function MessengerHub({
                     type="button"
                     onClick={() => setActiveRoomId(GENERAL_ROOM_ID)}
                     aria-label="Вернуться в общий чат"
-                    className="min-h-[42px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C9A84C] inline-flex items-center justify-center cursor-pointer shrink-0"
+                    className="min-h-[42px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C8B99B] inline-flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
@@ -1569,7 +1681,7 @@ export function MessengerHub({
                     type="button"
                     onClick={onCloseMessenger}
                     aria-label="Закрыть мессенджер"
-                    className="lg:hidden min-h-[42px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C9A84C] inline-flex items-center justify-center cursor-pointer shrink-0"
+                    className="lg:hidden min-h-[42px] min-w-[40px] -ml-1 rounded-full hover:bg-white/[0.05] text-[#C8B99B] inline-flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
@@ -1611,7 +1723,7 @@ export function MessengerHub({
                   onClick={() => setNewDmModalOpen(true)}
                   title="Новый личный чат"
                   aria-label="Начать личный чат"
-                  className="min-h-[42px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                  className="min-h-[42px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C8B99B] flex items-center justify-center cursor-pointer"
                 >
                   <Plus className="w-[18px] h-[18px]" />
                 </button>
@@ -1621,7 +1733,7 @@ export function MessengerHub({
                   onClick={() => setScriptureModalOpen(true)}
                   title="Писание"
                   aria-label="Открыть Писание"
-                  className="min-h-[42px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                  className="min-h-[42px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C8B99B] flex items-center justify-center cursor-pointer"
                 >
                   <BookOpen className="w-[18px] h-[18px]" />
                 </button>
@@ -1669,7 +1781,7 @@ export function MessengerHub({
                   }
                   title="Видеовстреча"
                   aria-label="Начать видеовстречу"
-                  className="min-h-[40px] px-3 rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#E5C158] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] px-3 rounded-full bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 border border-[#D6B87C]/40 text-[#E7CFA2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Video className="w-4 h-4" />
                   <span className="hidden sm:inline">Видеовстреча</span>
@@ -1679,27 +1791,27 @@ export function MessengerHub({
                   type="button"
                   onClick={() => setProfileModalOpen(true)}
                   aria-label="Профиль"
-                  className="lg:hidden min-h-[40px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                  className="lg:hidden min-h-[40px] min-w-[40px] rounded-full hover:bg-white/[0.05] text-[#C8B99B] flex items-center justify-center cursor-pointer"
                 >
                   <User className="w-5 h-5" />
                 </button>
               </div>
             </header>
 
-            {/* Chat Thread Switcher Bar (General Chat + Open 1-on-1 DMs) */}
-            <div className="px-3 sm:px-5 py-1.5 bg-[#0A0D14] border-b border-white/[0.06] flex items-center gap-2 overflow-x-auto shrink-0">
+            {/* Mobile Chat Thread Switcher Bar (desktop uses persistent left column) */}
+            <div className="lg:hidden px-3 sm:px-5 py-1.5 bg-[#0A0D14] border-b border-white/[0.06] flex items-center gap-2 overflow-x-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveRoomId(GENERAL_ROOM_ID)}
                 className={`min-h-[34px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
                   activeRoomId === GENERAL_ROOM_ID
-                    ? 'bg-[#D4AF37]/20 text-[#E5C158] border border-[#D4AF37]/45'
+                    ? 'bg-[#D6B87C]/20 text-[#E7CFA2] border border-[#D6B87C]/45'
                     : 'bg-[#121622] text-[#A8A298] hover:text-[#F5F2EB] border border-white/[0.06]'
                 }`}
               >
                 <span>Общий чат</span>
                 {(unreadByRoom[GENERAL_ROOM_ID] ?? 0) > 0 && (
-                  <span className="px-1.5 py-0.2 rounded bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold tabular-nums">
+                  <span className="px-1.5 py-0.2 rounded bg-[#D6B87C] text-[#080A0F] text-[10px] font-bold tabular-nums">
                     {unreadByRoom[GENERAL_ROOM_ID]}
                   </span>
                 )}
@@ -1718,7 +1830,7 @@ export function MessengerHub({
                     key={rid}
                     className={`min-h-[34px] rounded-lg inline-flex items-center shrink-0 border transition-colors ${
                       active
-                        ? 'bg-[#D4AF37]/20 text-[#E5C158] border-[#D4AF37]/45'
+                        ? 'bg-[#D6B87C]/20 text-[#E7CFA2] border-[#D6B87C]/45'
                         : 'bg-[#121622] text-[#A8A298] hover:text-[#F5F2EB] border-white/[0.06]'
                     }`}
                   >
@@ -1729,7 +1841,7 @@ export function MessengerHub({
                     >
                       <span className="max-w-[130px] truncate">{label}</span>
                       {unread > 0 && (
-                        <span className="px-1.5 py-0.2 rounded bg-[#D4AF37] text-[#080A0F] text-[10px] font-bold tabular-nums">
+                        <span className="px-1.5 py-0.2 rounded bg-[#D6B87C] text-[#080A0F] text-[10px] font-bold tabular-nums">
                           {unread}
                         </span>
                       )}
@@ -1754,7 +1866,7 @@ export function MessengerHub({
               <button
                 type="button"
                 onClick={() => setNewDmModalOpen(true)}
-                className="min-h-[34px] px-2.5 rounded-lg bg-[#121622] hover:bg-[#192031] border border-white/[0.08] text-xs text-[#C9A84C] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                className="min-h-[34px] px-2.5 rounded-lg bg-[#121622] hover:bg-[#192031] border border-white/[0.08] text-xs text-[#C8B99B] inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Написать</span>
@@ -1762,7 +1874,7 @@ export function MessengerHub({
             </div>
 
             {noticeBanner && (
-              <div className="px-4 py-2 bg-[#121622] border-b border-white/[0.07] flex items-center justify-between gap-2 text-xs text-[#C9A84C] shrink-0">
+              <div className="px-4 py-2 bg-[#121622] border-b border-white/[0.07] flex items-center justify-between gap-2 text-xs text-[#C8B99B] shrink-0">
                 <span>{noticeBanner}</span>
                 <button
                   type="button"
@@ -1780,22 +1892,22 @@ export function MessengerHub({
                 onClick={() => setScriptureModalOpen(true)}
                 className="px-4 py-2 bg-[#0B0E16] border-b border-white/[0.06] flex items-center justify-between gap-3 text-left cursor-pointer shrink-0"
               >
-                <div className="min-w-0 border-l-2 border-[#D4AF37] pl-2.5 space-y-0.5">
+                <div className="min-w-0 border-l-2 border-[#D6B87C] pl-2.5 space-y-0.5">
                   <div className="text-xs truncate">
-                    <span className="font-semibold text-[#C9A84C]">
+                    <span className="font-semibold text-[#C8B99B]">
                       {syncedPassage.bookTitle} {syncedPassage.chapter}:{syncedPassage.verse}
                     </span>
                     <span className="text-[#B8B1A5] ml-2">«{syncedPassage.verseText}»</span>
                   </div>
                   {syncedPassage.analogy && (
                     <div className="text-[11px] text-[#9E978B] truncate">
-                      <span className="text-[#E5C158]">Аналогия:</span>{' '}
+                      <span className="text-[#E7CFA2]">Аналогия:</span>{' '}
                       {syncedPassage.analogy.bookTitle} {syncedPassage.analogy.chapter}:
                       {syncedPassage.analogy.verse} — «{syncedPassage.analogy.verseText}»
                     </div>
                   )}
                 </div>
-                <span className="text-xs font-medium text-[#C9A84C] shrink-0">В связке</span>
+                <span className="text-xs font-medium text-[#C8B99B] shrink-0">В связке</span>
               </button>
             )}
 
@@ -1809,7 +1921,7 @@ export function MessengerHub({
                 <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
                   <defs>
                     <pattern id="naGraniDoodleWall" x="0" y="0" width="220" height="220" patternUnits="userSpaceOnUse">
-                      <g stroke="#D4AF37" strokeWidth="1.1" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                      <g stroke="#D6B87C" strokeWidth="1.1" fill="none" strokeLinecap="round" strokeLinejoin="round">
                         {/* Envelope */}
                         <g transform="translate(15, 18) rotate(-14) scale(0.85)">
                           <rect x="0" y="0" width="24" height="15" rx="2.5" />
@@ -1831,7 +1943,7 @@ export function MessengerHub({
                         {/* Coin */}
                         <g transform="translate(25, 140) rotate(-22) scale(0.8)">
                           <circle cx="8" cy="8" r="7" />
-                          <text x="5" y="11" fontSize="9" fill="#D4AF37" stroke="none">₽</text>
+                          <text x="5" y="11" fontSize="9" fill="#D6B87C" stroke="none">₽</text>
                         </g>
                         {/* Shield */}
                         <g transform="translate(110, 150) rotate(24) scale(0.78)">
@@ -1863,7 +1975,7 @@ export function MessengerHub({
                     <>
                       {visibleMessages.length === 0 && (
                         <div className="py-12 text-center space-y-2 max-w-md mx-auto">
-                          <Shield className="w-7 h-7 text-[#C9A84C] mx-auto" />
+                          <Shield className="w-7 h-7 text-[#C8B99B] mx-auto" />
                           <div className="text-sm font-medium text-[#DFD8CA]">
                             {activeDmPeerId ? `Личный чат: ${activeDmTitle}` : 'Общий чат НА ГРАНИ'}
                           </div>
@@ -1902,13 +2014,13 @@ export function MessengerHub({
                             >
                               {!isMine && (
                                 <div className="flex items-center justify-between gap-2.5 text-xs pb-0.5">
-                                  <span className="font-semibold text-[#C9A84C]">{msg.senderName}</span>
+                                  <span className="font-semibold text-[#C8B99B]">{msg.senderName}</span>
                                   <div className="flex items-center gap-2">
                                     {!activeDmPeerId && (
                                       <button
                                         type="button"
                                         onClick={() => openDirectChat(msg.senderId, msg.senderName)}
-                                        className="text-[11px] text-[#8C8881] hover:text-[#E5C158] cursor-pointer"
+                                        className="text-[11px] text-[#8C8881] hover:text-[#E7CFA2] cursor-pointer"
                                       >
                                         Написать
                                       </button>
@@ -1922,7 +2034,7 @@ export function MessengerHub({
                                           invitePeerId: msg.senderId,
                                         })
                                       }
-                                      className="text-[11px] text-[#8C8881] hover:text-[#E5C158] cursor-pointer"
+                                      className="text-[11px] text-[#8C8881] hover:text-[#E7CFA2] cursor-pointer"
                                     >
                                       Позвонить
                                     </button>
@@ -1951,7 +2063,7 @@ export function MessengerHub({
                                           download={msg.media.fileName}
                                           target="_blank"
                                           rel="noreferrer"
-                                          className="inline-flex items-center gap-1 text-[11px] text-[#C9A84C] hover:text-[#E5C158]"
+                                          className="inline-flex items-center gap-1 text-[11px] text-[#C8B99B] hover:text-[#E7CFA2]"
                                         >
                                           <Download className="w-3 h-3" />
                                           <span>Скачать оригинал</span>
@@ -1968,7 +2080,7 @@ export function MessengerHub({
                                   ) : msg.media.mediaType === 'audio' ? (
                                     <div className="rounded-xl bg-[#0B0E16] p-3 space-y-2">
                                       <div className="flex items-center gap-2.5">
-                                        <Music className="w-5 h-5 text-[#E5C158] shrink-0" />
+                                        <Music className="w-5 h-5 text-[#E7CFA2] shrink-0" />
                                         <span className="text-xs font-medium text-[#F5F2EB] truncate">
                                           {msg.media.fileName}
                                         </span>
@@ -1985,9 +2097,9 @@ export function MessengerHub({
                                     <div className="rounded-xl bg-[#0B0E16] p-3 flex items-center justify-between gap-2.5">
                                       <div className="flex items-center gap-2.5 min-w-0">
                                         {msg.media.mediaType === 'video' ? (
-                                          <Video className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                                          <Video className="w-5 h-5 text-[#C8B99B] shrink-0" />
                                         ) : (
-                                          <FileArchive className="w-5 h-5 text-[#C9A84C] shrink-0" />
+                                          <FileArchive className="w-5 h-5 text-[#C8B99B] shrink-0" />
                                         )}
                                         <span className="text-xs text-[#DFD8CA] truncate">
                                           {msg.media.fileName}
@@ -2000,7 +2112,7 @@ export function MessengerHub({
                                           target="_blank"
                                           rel="noreferrer"
                                           aria-label={`Скачать ${msg.media.fileName}`}
-                                          className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#E5C158] shrink-0"
+                                          className="p-1.5 rounded-lg bg-[#D6B87C]/15 text-[#E7CFA2] shrink-0"
                                         >
                                           <Download className="w-4 h-4" />
                                         </a>
@@ -2015,7 +2127,7 @@ export function MessengerHub({
                                   onClick={() => handlePlayVoiceMessage(msg)}
                                   className="flex items-center gap-2.5 py-0.5 cursor-pointer text-left"
                                 >
-                                  <span className="w-8 h-8 rounded-full bg-[#D4AF37] text-[#080A0F] flex items-center justify-center shrink-0">
+                                  <span className="w-8 h-8 rounded-full bg-[#D6B87C] text-[#080A0F] flex items-center justify-center shrink-0">
                                     {playingVoiceMsgId === msg.id ? (
                                       <Pause className="w-4 h-4" />
                                     ) : (
@@ -2027,8 +2139,8 @@ export function MessengerHub({
                                   </span>
                                 </button>
                               ) : msg.kind === 'scripture_sync' && msg.scriptureRef ? (
-                                <div className="border-l-2 border-[#D4AF37] pl-3 py-0.5 space-y-1">
-                                  <div className="text-xs font-semibold text-[#C9A84C]">
+                                <div className="border-l-2 border-[#D6B87C] pl-3 py-0.5 space-y-1">
+                                  <div className="text-xs font-semibold text-[#C8B99B]">
                                     {msg.scriptureRef.bookTitle} {msg.scriptureRef.chapter}:
                                     {msg.scriptureRef.verse}
                                   </div>
@@ -2044,7 +2156,7 @@ export function MessengerHub({
 
                               <div className="flex items-center justify-end gap-1 text-[11px] text-[#7E7A72]">
                                 <span className="tabular-nums">{msg.timestamp}</span>
-                                {isMine && <CheckCheck className="w-3.5 h-3.5 text-[#C9A84C]" />}
+                                {isMine && <CheckCheck className="w-3.5 h-3.5 text-[#C8B99B]" />}
                               </div>
                             </div>
                           </div>
@@ -2074,7 +2186,7 @@ export function MessengerHub({
                   aria-label="Стикеры"
                   className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full cursor-pointer transition-colors ${
                     stickerOpen
-                      ? 'text-[#E5C158] bg-white/[0.06]'
+                      ? 'text-[#E7CFA2] bg-white/[0.06]'
                       : 'text-[#8C8881] hover:text-[#DFD8CA]'
                   }`}
                 >
@@ -2114,7 +2226,7 @@ export function MessengerHub({
                         ? `Написать лично (${activeDmTitle})...`
                         : 'Написать в общий чат...'
                   }
-                  className="flex-1 min-w-0 min-h-[44px] px-4 rounded-full bg-[#151926] border border-white/[0.06] focus:border-[#D4AF37]/45 text-[15px] text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 rounded-full bg-[#151926] border border-white/[0.06] focus:border-[#D6B87C]/45 text-[15px] text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
                 />
 
                 {draftText.trim().length > 0 ? (
@@ -2122,7 +2234,7 @@ export function MessengerHub({
                     type="button"
                     onClick={() => void handleSendText()}
                     aria-label="Отправить"
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] flex items-center justify-center cursor-pointer transition-colors"
+                    className="min-h-[44px] min-w-[44px] rounded-full bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] flex items-center justify-center cursor-pointer transition-colors"
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -2158,7 +2270,7 @@ export function MessengerHub({
                     type="button"
                     onClick={onCloseMessenger}
                     aria-label="Закрыть мессенджер"
-                    className="lg:hidden min-h-[42px] min-w-[40px] -ml-1.5 rounded-full hover:bg-white/[0.05] text-[#C9A84C] inline-flex items-center justify-center cursor-pointer shrink-0"
+                    className="lg:hidden min-h-[42px] min-w-[40px] -ml-1.5 rounded-full hover:bg-white/[0.05] text-[#C8B99B] inline-flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
@@ -2171,7 +2283,7 @@ export function MessengerHub({
               <button
                 type="button"
                 onClick={handleCopyMyId}
-                className="min-h-[38px] px-3 rounded-lg bg-[#131722] border border-white/[0.08] text-xs font-mono text-[#C9A84C] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-lg bg-[#131722] border border-white/[0.08] text-xs font-mono text-[#C8B99B] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span>{profile.userId}</span>
                 {copiedMyId ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -2191,7 +2303,7 @@ export function MessengerHub({
                           isVideo: true,
                         })
                       }
-                      className="min-h-[60px] px-5 py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                      className="min-h-[60px] px-5 py-3.5 rounded-2xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
                     >
                       <div>
                         <div className="text-sm font-semibold">Новая видеовстреча</div>
@@ -2203,17 +2315,17 @@ export function MessengerHub({
                     <button
                       type="button"
                       onClick={() => void shareGuestInviteLink(undefined, true)}
-                      className="min-h-[60px] px-5 py-3.5 rounded-2xl bg-[#11151E] hover:bg-[#161C28] border border-[#D4AF37]/35 text-[#F5F2EB] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                      className="min-h-[60px] px-5 py-3.5 rounded-2xl bg-[#11151E] hover:bg-[#161C28] border border-[#D6B87C]/35 text-[#F5F2EB] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
                     >
                       <div>
-                        <div className="text-sm font-semibold text-[#E5C158]">
+                        <div className="text-sm font-semibold text-[#E7CFA2]">
                           Позвонить по ссылке
                         </div>
                         <div className="text-xs text-[#8C8881]">
                           Даже если друга нет в приложении
                         </div>
                       </div>
-                      <Link2 className="w-5 h-5 text-[#E5C158] shrink-0" />
+                      <Link2 className="w-5 h-5 text-[#E7CFA2] shrink-0" />
                     </button>
                   </div>
 
@@ -2232,7 +2344,7 @@ export function MessengerHub({
                       <div className="text-sm font-semibold">Общий видеозал</div>
                       <div className="text-xs text-[#8C8881]">Код: {GENERAL_MEETING_ID}</div>
                     </div>
-                    <PhoneCall className="w-4 h-4 text-[#C9A84C] shrink-0" />
+                    <PhoneCall className="w-4 h-4 text-[#C8B99B] shrink-0" />
                   </button>
                 </section>
 
@@ -2255,12 +2367,12 @@ export function MessengerHub({
                         if (e.key === 'Enter') void handleJoinByCodeOrId();
                       }}
                       placeholder="@vasya, NGR-XXXX или PLN-..."
-                      className="flex-1 min-w-0 min-h-[46px] px-4 rounded-xl bg-[#121622] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm font-mono text-[#F5F2EB] outline-none"
+                      className="flex-1 min-w-0 min-h-[46px] px-4 rounded-xl bg-[#121622] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm font-mono text-[#F5F2EB] outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => void handleJoinByCodeOrId()}
-                      className="min-h-[46px] px-5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold cursor-pointer shrink-0"
+                      className="min-h-[46px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold cursor-pointer shrink-0"
                     >
                       Найти
                     </button>
@@ -2285,14 +2397,14 @@ export function MessengerHub({
                       type="button"
                       disabled={contactSyncBusy}
                       onClick={() => void handlePickDeviceContacts()}
-                      className="min-h-[46px] px-4 rounded-xl bg-[#11151E] hover:bg-[#171D2A] border border-white/[0.1] text-xs font-medium text-[#E5C158] inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="min-h-[46px] px-4 rounded-xl bg-[#11151E] hover:bg-[#171D2A] border border-white/[0.1] text-xs font-medium text-[#E7CFA2] inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <ContactRound className="w-4 h-4 shrink-0" />
                       <span>Выбрать из контактов</span>
                     </button>
 
                     <label className="min-h-[46px] px-4 rounded-xl bg-[#11151E] hover:bg-[#171D2A] border border-white/[0.1] text-xs font-medium text-[#DFD8CA] inline-flex items-center justify-center gap-2 cursor-pointer">
-                      <Upload className="w-4 h-4 shrink-0 text-[#C9A84C]" />
+                      <Upload className="w-4 h-4 shrink-0 text-[#C8B99B]" />
                       <span>Импорт файла .vcf</span>
                       <input
                         type="file"
@@ -2312,13 +2424,13 @@ export function MessengerHub({
                         if (e.key === 'Enter') void handleLookupManualPhone();
                       }}
                       placeholder="Проверить номер друга (+7 ...)"
-                      className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#121622] border border-white/[0.08] focus:border-[#D4AF37]/60 text-sm font-mono text-[#F5F2EB] outline-none"
+                      className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#121622] border border-white/[0.08] focus:border-[#D6B87C]/60 text-sm font-mono text-[#F5F2EB] outline-none"
                     />
                     <button
                       type="button"
                       disabled={contactSyncBusy}
                       onClick={() => void handleLookupManualPhone()}
-                      className="min-h-[44px] px-4 rounded-xl border border-white/[0.12] hover:border-[#D4AF37]/50 text-xs font-medium text-[#E5C158] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                      className="min-h-[44px] px-4 rounded-xl border border-white/[0.12] hover:border-[#D6B87C]/50 text-xs font-medium text-[#E7CFA2] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
                       <Search className="w-3.5 h-3.5" />
                       <span>Проверить</span>
@@ -2326,7 +2438,7 @@ export function MessengerHub({
                   </div>
 
                   {contactStatusHint && (
-                    <p className="text-xs text-[#C9A84C] leading-relaxed">{contactStatusHint}</p>
+                    <p className="text-xs text-[#C8B99B] leading-relaxed">{contactStatusHint}</p>
                   )}
 
                   {discoveredContacts.length > 0 && (
@@ -2358,7 +2470,7 @@ export function MessengerHub({
                                   type="button"
                                   onClick={() => openDirectChat(member.userId, displayName)}
                                   aria-label={`Написать ${displayName}`}
-                                  className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.06] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                                  className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.06] text-[#C8B99B] flex items-center justify-center cursor-pointer"
                                 >
                                   <MessageCircle className="w-4 h-4" />
                                 </button>
@@ -2386,7 +2498,7 @@ export function MessengerHub({
                                     })
                                   }
                                   aria-label={`Видеозвонок ${displayName}`}
-                                  className="min-h-[42px] min-w-[42px] rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#E5C158] flex items-center justify-center cursor-pointer"
+                                  className="min-h-[42px] min-w-[42px] rounded-full bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] flex items-center justify-center cursor-pointer"
                                 >
                                   <Video className="w-4 h-4" />
                                 </button>
@@ -2395,7 +2507,7 @@ export function MessengerHub({
                               <button
                                 type="button"
                                 onClick={() => void shareGuestInviteLink(displayName, true)}
-                                className="min-h-[40px] px-3.5 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-xs font-semibold text-[#E5C158] inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                                className="min-h-[40px] px-3.5 rounded-xl bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 border border-[#D6B87C]/35 text-xs font-semibold text-[#E7CFA2] inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
                                 <span>Позвонить по ссылке</span>
@@ -2428,7 +2540,7 @@ export function MessengerHub({
                             className="py-3 flex items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-full bg-[#131722] border border-white/[0.08] flex items-center justify-center text-sm font-semibold text-[#E5C158] shrink-0">
+                              <div className="w-10 h-10 rounded-full bg-[#131722] border border-white/[0.08] flex items-center justify-center text-sm font-semibold text-[#E7CFA2] shrink-0">
                                 {peer.firstName.slice(0, 1).toUpperCase()}
                               </div>
                               <div className="min-w-0">
@@ -2437,7 +2549,7 @@ export function MessengerHub({
                                 </div>
                                 <div className="text-xs font-mono text-[#8C8881] truncate flex items-center gap-1.5">
                                   {peer.handle && (
-                                    <span className="text-[#C9A84C] inline-flex items-center gap-0.5">
+                                    <span className="text-[#C8B99B] inline-flex items-center gap-0.5">
                                       <AtSign className="w-3 h-3" />
                                       {peer.handle.replace(/^@/, '')}
                                     </span>
@@ -2452,7 +2564,7 @@ export function MessengerHub({
                                 type="button"
                                 onClick={() => openDirectChat(peer.userId, name)}
                                 aria-label={`Написать ${name}`}
-                                className="min-h-[44px] min-w-[44px] rounded-full hover:bg-white/[0.06] text-[#C9A84C] flex items-center justify-center cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] rounded-full hover:bg-white/[0.06] text-[#C8B99B] flex items-center justify-center cursor-pointer"
                               >
                                 <MessageCircle className="w-4 h-4" />
                               </button>
@@ -2480,7 +2592,7 @@ export function MessengerHub({
                                   })
                                 }
                                 aria-label={`Видеозвонок ${name}`}
-                                className="min-h-[44px] min-w-[44px] rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#E5C158] flex items-center justify-center cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] rounded-full bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] flex items-center justify-center cursor-pointer"
                               >
                                 <Video className="w-4 h-4" />
                               </button>
@@ -2503,7 +2615,7 @@ export function MessengerHub({
                           className="py-3 flex items-center justify-between gap-3"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-full bg-[#121622] flex items-center justify-center text-[#C9A84C] shrink-0">
+                            <div className="w-9 h-9 rounded-full bg-[#121622] flex items-center justify-center text-[#C8B99B] shrink-0">
                               {item.direction === 'incoming' ? (
                                 <PhoneIncoming className="w-4 h-4" />
                               ) : (
@@ -2530,7 +2642,7 @@ export function MessengerHub({
                               })
                             }
                             aria-label={`Перезвонить ${item.peerName}`}
-                            className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.06] text-[#E5C158] flex items-center justify-center cursor-pointer"
+                            className="min-h-[42px] min-w-[42px] rounded-full hover:bg-white/[0.06] text-[#E7CFA2] flex items-center justify-center cursor-pointer"
                           >
                             {item.isVideo ? (
                               <Video className="w-4 h-4" />
@@ -2587,13 +2699,13 @@ export function MessengerHub({
             type="button"
             onClick={() => setSection('chat')}
             className={`relative min-h-[46px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-              section === 'chat' ? 'text-[#E5C158]' : 'text-[#7E7A72]'
+              section === 'chat' ? 'text-[#E7CFA2]' : 'text-[#7E7A72]'
             }`}
           >
             <div className="relative">
               <MessageCircle className="w-5 h-5" />
               {totalUnreadCount > 0 && (
-                <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 rounded-full bg-[#D4AF37] text-[#080A0F] text-[9px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 rounded-full bg-[#D6B87C] text-[#080A0F] text-[9px] font-bold flex items-center justify-center tabular-nums">
                   {totalUnreadCount}
                 </span>
               )}
@@ -2605,7 +2717,7 @@ export function MessengerHub({
             type="button"
             onClick={() => setSection('calls')}
             className={`min-h-[46px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-              section === 'calls' ? 'text-[#E5C158]' : 'text-[#7E7A72]'
+              section === 'calls' ? 'text-[#E7CFA2]' : 'text-[#7E7A72]'
             }`}
           >
             <Video className="w-5 h-5" />
@@ -2616,7 +2728,7 @@ export function MessengerHub({
             type="button"
             onClick={() => setSection('streams')}
             className={`relative min-h-[46px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-              section === 'streams' ? 'text-[#E5C158]' : 'text-[#7E7A72]'
+              section === 'streams' ? 'text-[#E7CFA2]' : 'text-[#7E7A72]'
             }`}
           >
             <div className="relative">
@@ -2634,7 +2746,7 @@ export function MessengerHub({
             type="button"
             onClick={() => setSection('card')}
             className={`min-h-[46px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-              section === 'card' ? 'text-[#E5C158]' : 'text-[#7E7A72]'
+              section === 'card' ? 'text-[#E7CFA2]' : 'text-[#7E7A72]'
             }`}
           >
             <CreditCard className="w-5 h-5" />
@@ -2651,15 +2763,15 @@ export function MessengerHub({
           aria-modal="true"
           aria-label="Входящий вызов"
         >
-          <div className="w-full max-w-sm bg-[#0D1017] border border-[#D4AF37]/35 rounded-3xl p-6 text-center space-y-6 shadow-2xl">
-            <div className="w-20 h-20 rounded-full p-[1.5px] bg-gradient-to-br from-[#E5C158] to-[#7A6126] mx-auto">
+          <div className="w-full max-w-sm bg-[#0D1017] border border-[#D6B87C]/35 rounded-3xl p-6 text-center space-y-6 shadow-2xl">
+            <div className="w-20 h-20 rounded-full p-[1.5px] bg-gradient-to-br from-[#E7CFA2] to-[#8F7648] mx-auto">
               <div className="w-full h-full rounded-full bg-[#131722] flex items-center justify-center text-2xl font-semibold text-[#F5F2EB]">
                 {incomingInvite.fromName.slice(0, 1).toUpperCase()}
               </div>
             </div>
 
             <div className="space-y-1">
-              <div className="text-xs font-medium text-[#C9A84C]">
+              <div className="text-xs font-medium text-[#C8B99B]">
                 {incomingInvite.isVideo ? 'Входящая видеовстреча' : 'Входящий аудиозвонок'}
               </div>
               <h2 className="text-xl font-semibold text-[#F5F2EB]">
@@ -2706,7 +2818,7 @@ export function MessengerHub({
                     isVideo: incomingInvite.isVideo,
                   });
                 }}
-                className="min-h-[48px] rounded-2xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[48px] rounded-2xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {incomingInvite.isVideo ? (
                   <Video className="w-4 h-4" />
@@ -2810,7 +2922,7 @@ export function MessengerHub({
           aria-modal="true"
           aria-label="Начать личный чат"
         >
-          <div className="w-full max-w-md bg-[#0D1017] border border-[#D4AF37]/30 rounded-3xl p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md bg-[#0D1017] border border-[#D6B87C]/30 rounded-3xl p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <h2 className="text-base font-semibold text-[#F5F2EB]">Новый личный чат</h2>
@@ -2876,7 +2988,7 @@ export function MessengerHub({
                 }}
                 placeholder="@никнейм, имя или PLN-..."
                 autoFocus
-                className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#121622] border border-white/[0.1] focus:border-[#D4AF37]/60 text-sm text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-[#121622] border border-white/[0.1] focus:border-[#D6B87C]/60 text-sm text-[#F5F2EB] placeholder:text-[#7E7A72] outline-none"
               />
               <button
                 type="button"
@@ -2917,7 +3029,7 @@ export function MessengerHub({
                     }
                   })();
                 }}
-                className="min-h-[44px] px-4 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#080A0F] text-xs font-semibold cursor-pointer shrink-0"
+                className="min-h-[44px] px-4 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold cursor-pointer shrink-0"
               >
                 Открыть
               </button>
@@ -2941,7 +3053,7 @@ export function MessengerHub({
                       className="w-full py-2.5 px-2 rounded-xl hover:bg-white/[0.04] flex items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-[#131722] border border-white/[0.08] flex items-center justify-center text-xs font-semibold text-[#E5C158] shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-[#131722] border border-white/[0.08] flex items-center justify-center text-xs font-semibold text-[#E7CFA2] shrink-0">
                           {peer.firstName.slice(0, 1).toUpperCase()}
                         </div>
                         <div className="min-w-0">
@@ -2954,7 +3066,7 @@ export function MessengerHub({
                           </div>
                         </div>
                       </div>
-                      <span className="text-xs font-medium text-[#C9A84C] shrink-0">Написать</span>
+                      <span className="text-xs font-medium text-[#C8B99B] shrink-0">Написать</span>
                     </button>
                   );
                 })}
