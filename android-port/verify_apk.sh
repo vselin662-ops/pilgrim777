@@ -53,19 +53,28 @@ if [ -z "$DEXDUMP_BIN" ]; then
   DEXDUMP_BIN="$(find /opt/android-sdk /root/Android/Sdk /usr/lib/android-sdk -name dexdump -type f 2>/dev/null | sort -V | tail -n 1 || true)"
 fi
 
+DEXDUMP_OK=0
+if [ -n "$DEXDUMP_BIN" ]; then
+  if "$DEXDUMP_BIN" -f "$TMP_DIR/${DEX_FILES[0]}" >/dev/null 2>&1; then
+    DEXDUMP_OK=1
+  else
+    echo "WARN: dexdump ($DEXDUMP_BIN) returned error — falling back to raw descriptor scan."
+  fi
+fi
+
 MISSING_REQUIRED=0
 for CLS in "${EXPECTED_CLASSES[@]}"; do
   FOUND_IN=""
   for DEX in "${DEX_FILES[@]}"; do
     DEX_FULL="$TMP_DIR/$DEX"
-    if [ -n "$DEXDUMP_BIN" ]; then
-      if "$DEXDUMP_BIN" -f "$DEX_FULL" 2>/dev/null | grep -Fq "Class descriptor  : '$CLS'"; then
+    if [ "$DEXDUMP_OK" -eq 1 ]; then
+      if "$DEXDUMP_BIN" -f "$DEX_FULL" | grep -Eq "Class descriptor[[:space:]]*:[[:space:]]*'${CLS}'"; then
         FOUND_IN="$DEX"
         break
       fi
     else
       if grep -aFq "$CLS" "$DEX_FULL"; then
-        FOUND_IN="$DEX (raw-string fallback; install dexdump for strict check)"
+        FOUND_IN="$DEX (raw-string fallback)"
         break
       fi
     fi

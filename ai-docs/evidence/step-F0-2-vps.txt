@@ -1,0 +1,19 @@
+# Подтверждение релизной подписи APK на VPS — Шаг Ф0-2
+Дата (UTC): 2026-12-21 10:33 UTC (время на VPS: ~13:33 MSK)
+Источник: скриншот оператора (`Screenshot_20261221-133315_76b3eb20.png`)
+
+## Артефакт
+- Путь: `/root/piligrim-app-v2/app/build/outputs/apk/release/app-release.apk`
+- SHA-256 файла APK: `d74da8174b37a53c44e9d3d824b4246f9219e9b884a84f749fe012940ca04d4f`
+- DEX entries: `classes.dex` (1 dex file)
+- Native libs: `lib/arm64-v8a/libc++_shared.so`, `lib/arm64-v8a/libsln1.so`, `lib/arm64-v8a/libsln2.so`, `lib/arm64-v8a/libsln3.so`, `lib/armeabi-v7a/libsln3.so`, `lib/x86_64/libsln3.so`
+
+## Сертификат подписи (apksigner verify --print-certs)
+- `Signer #1 certificate DN: CN=Piligrim, O=Piligrim, L=Moscow, C=RU`
+- `Signer #1 certificate SHA-256 digest: fb408788b157132d176c344930bbc0d6b3c3d7a494a16b97bc98fd6b49c896ec`
+- `Signer #1 certificate SHA-1 digest: c0582a9929b69edadfe65d90316aeff536ef9cbf`
+- `Signer #1 certificate MD5 digest: b26e15bd8afdcd61034c7ea5414f2fa3`
+- Вердикт по подписи: сертификат `Android Debug` устранён, релизная подпись подтверждена.
+
+## Попутная диагностика (для Ф0-3)
+- `verify_apk.sh` вернул `MISSING` для всех 5 дескрипторов `Lcom/piligrim/vpn/*;` в одном `classes.dex` — требуется проверка реального вывода `dexdump` и `mapping.txt` для установления причины (формат вывода `dexdump 34.0.0` или R8 shrinking/obfuscation).

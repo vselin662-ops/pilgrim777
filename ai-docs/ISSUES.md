@@ -67,18 +67,29 @@
 - Попытки: 1) локально проверены синтаксис, `.gitignore`, идемпотентность патчера и отказ `verify_apk.sh --require-release` при отсутствии `apksigner` (`evidence/step-F0-2-check.txt`).
 - Доказательство: `evidence/step-F0-2-check.txt`, `evidence/step-F0-2-backup-guide.md`.
 - Вопрос оператору: выполнить на VPS генерацию ключа, патч `app/build.gradle` и вывести содержимое `proguard-rules.pro` (без публикации release APK до `Ф0-3`) и прислать скрин вывода.
-- Решение: ожидает вывод с VPS.
-- Статус: ОТКРЫТ
+- Решение: подтверждено скриншотом VPS — `app-release.apk` подписан `CN=Piligrim, O=Piligrim, L=Moscow, C=RU` (SHA-256 `fb408788b157132d176c344930bbc0d6b3c3d7a494a16b97bc98fd6b49c896ec`, `evidence/step-F0-2-vps.txt`).
+- Статус: ЗАКРЫТ (2026-12-21, доказательство VPS)
 
 ## ISSUE-008 · 2026-12-21 · ОТКРЫТ
 - Шаг: Ф0-3
-- Тип: блокер приёмки (требуется сборка и тест на VPS/устройстве)
-- Суть: на VPS подтверждены `keytool`, `openssl`, `build-tools/34.0.0/apksigner` и `dexdump`, но отсутствовали `proguard-rules.pro` и `android.enableR8.fullMode=true`. Для закрытия `Ф0-2` и `Ф0-3` требуется один прогон на VPS: `setup_release_keystore.sh` + `publish_apk.sh /root/piligrim-app-v2 --release` + установка и проверка запуска VPN (`Sln1/2/3Core`) и фото-загрузки.
-- Попытки: 1) проверена цепочка `apply_r8_config.py` + `apply_release_signing.py` и состав `proguard-rules.pro` (`evidence/step-F0-3-check.txt`).
-- Доказательство: `evidence/step-F0-3-check.txt`, `Screenshot_20261221-110803_bd219875.png`.
-- Вопрос оператору: запушить изменения, выполнить на VPS генерацию ключа + релизную сборку и прислать вывод `verify_apk.sh --require-release`.
-- Решение: ожидает вывод с VPS.
-- Статус: ОТКРЫТ
+- Тип: блокер приёмки (проверка R8/dexdump на VPS)
+- Суть: `:app:assembleRelease` и подпись прошли успешно, но `verify_apk.sh` сообщил `MISSING` для 5 классов `Lcom/piligrim/vpn/*;` в единственном `classes.dex`. Требуется проверить реальный вывод `dexdump`, `mapping.txt` и `app/proguard-rules.pro` на VPS.
+- Попытки: [1] сборка release с R8 выполнена (`evidence/step-F0-2-vps.txt`), `verify_apk.sh` вернул `FAIL`.
+- Доказательство: `evidence/step-F0-2-vps.txt`, `Screenshot_20261221-133315_76b3eb20.png`.
+- Вопрос оператору: выполнить диагностику `dexdump` и `mapping.txt` на VPS и прислать скрин вывода.
+- Решение: подтверждено прямым выводом `dexdump 34.0.0` и `mapping.txt` — все 7 обязательных классов (`MainActivity`, `MainActivity$Bridge`, `MainActivity$MessengerBridge`, `Sln1Core`, `Sln1VpnService`, `Sln2Core`, `Sln3Core`) сохранены, остальные обфусцированы R8 full mode (`a`…`h`). `verify_apk.sh` поправлен (`evidence/step-F0-3-vps.txt`).
+- Статус: ЗАКРЫТ (2026-12-21, доказательство VPS)
+
+## ISSUE-009 · 2026-12-21 · ОТКРЫТ
+- Шаг: Ф0-3
+- Тип: ошибка сборки (offline-кэш Gradle)
+- Суть: при запуске `:app:assembleRelease --offline` задача `:app:lintVitalAnalyzeRelease` завершилась ошибкой из-за отсутствия в `/root/.gradle` зависимостей `org.codehaus.groovy:groovy:3.0.10` и `org.apache.httpcomponents:httpclient:4.5.6`. Отключать линтер запрещено (п. 4.5, 8.2 Директивы). Попутно отмечены 2 warning: `-Xopt-in` и `onBackPressed()`.
+- Попытки: [1] `--offline` → сбой `lintVitalAnalyzeRelease`; [2] `--init-script /tmp/maven-mirror.gradle` (официальное зеркало Google Maven Central) → `:app:assembleRelease` собрал `app-release.apk` полностью с включённым линтером.
+- Доказательство: `evidence/step-F0-2-vps.txt`.
+- Вопрос оператору: не требуется.
+- Решение: решено через зеркало Google `https://maven-central.storage-download.googleapis.com/maven2/` без отключения проверок.
+- Статус: ЗАКРЫТ (2026-12-21, доказательство VPS)
+
 
 
 

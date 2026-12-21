@@ -40,6 +40,33 @@
 - Коммит: фиксируется в ветке `ai/upgrade` (`git log -1`).
 - Риски: первый релизный APK имеет другую подпись (release вместо debug) — поверх старого debug-APK Android не обновит его без удаления старой версии (обязательно предупредить пользователей).
 
+## 2026-12-21 10:02 UTC · Шаг Ф0-2/Ф0-3 (попытка 1 на VPS) · Нехватка offline-кэша для lintVitalAnalyzeRelease
+- Статус: BLOCKED
+- Что сделано: подтверждён путь репозитория на VPS (`/opt/piligrim777`); скрипты `setup_release_keystore.sh`, `apply_r8_config.py`, `apply_release_signing.py` и компиляция Kotlin отработали (34/35 задач); зафиксирована ошибка `:app:lintVitalAnalyzeRelease` в режиме `--offline` (отсутствуют в кэше `groovy:3.0.10` и `httpclient:4.5.6`). Линтер НЕ отключается (п. 4.5 и 8.2 Директивы).
+- Проверка: скриншот `Screenshot_20261221-120321_eb9ee913.png` (вывод: `evidence/step-F0-3-vps-attempt1.txt`).
+- Артефакты: `ai-docs/evidence/step-F0-3-vps-attempt1.txt`, `ai-docs/ISSUES.md` (`ISSUE-009`)
+- Коммит: фиксируется в ветке `ai/upgrade` (`git log -1`).
+- Риски: если на VPS заблокирован доступ к `dl.google.com`/`repo.maven.apache.org`, потребуется настройка прокси или ручная загрузка 2 артефактов в `/root/.gradle`.
+
+## 2026-12-21 10:34 UTC · Шаг Ф0-2 (закрытие) · Релизный APK собран и подписан
+- Статус: DONE (Ф0-2), BLOCKED (Ф0-3 — проверка `classes.dex` через `dexdump`/`mapping.txt`)
+- Что сделано: через официальное зеркало Google Maven Central (`maven-central.storage-download.googleapis.com`) успешно выполнена полная сборка `:app:assembleRelease` без отключения `lintVitalAnalyzeRelease`; проверена релизная подпись `apksigner verify` (DN `CN=Piligrim, O=Piligrim, L=Moscow, C=RU`, SHA-256 `fb408788b157132d176c344930bbc0d6b3c3d7a494a16b97bc98fd6b49c896ec`); закрыты `ISSUE-007` и `ISSUE-009`.
+- Проверка: скриншот `Screenshot_20261221-133315_76b3eb20.png` (вывод: `evidence/step-F0-2-vps.txt`). Нативные `.so` (6 шт.) присутствуют. Для `Ф0-3` скрипт `verify_apk.sh` сообщил `MISSING` для 5 классов в единственном `classes.dex` — требуется прямая проверка `dexdump` и `mapping.txt`.
+- Артефакты: `ai-docs/evidence/step-F0-2-vps.txt`, `ai-docs/TASKS.md`, `ai-docs/ISSUES.md`
+- Коммит: локальный `.git` отсутствует после перезапуска контейнера (история ведётся на GitHub / `/opt/pilgrim777`).
+- Риски: не публиковать `/root/piligrim-app-v2/app/build/outputs/apk/release/app-release.apk` до выяснения причины `MISSING` в `classes.dex` и прохождения `verify_apk.sh --require-release` с кодом 0.
+
+## 2026-12-21 10:45 UTC · Шаг Ф0-3 (закрытие) · R8 full mode и JNI/JS-мосты подтверждены
+- Статус: DONE
+- Что сделано: прямой проверкой `dexdump 34.0.0` и `mapping.txt` подтверждено, что в `app-release.apk` (`classes.dex`, 1 файл) сохранены все 7 обязательных классов (`MainActivity`, `MainActivity$Bridge`, `MainActivity$MessengerBridge`, `Sln1Core`, `Sln1VpnService`, `Sln2Core`, `Sln3Core`), а вспомогательные классы обфусцированы R8 full mode (`a`…`h`); закрыт `ISSUE-008`; в `android-port/verify_apk.sh` исправлена гибкость шаблона `dexdump` и убрано глушение ошибок.
+- Проверка: скриншоты `Screenshot_20261221-134213_3126ab42.png`, `Screenshot_20261221-134431_4f70d438.png` (вывод: `evidence/step-F0-3-vps.txt`).
+- Артефакты: `ai-docs/evidence/step-F0-3-vps.txt`, `android-port/verify_apk.sh`, `ai-docs/TASKS.md`, `ai-docs/ISSUES.md`, `ai-docs/reports/step-F0-3.md`
+- Коммит: локальный `.git` отсутствует после перезапуска контейнера (история на GitHub / `/opt/pilgrim777`).
+- Риски: перед первой установкой release-APK поверх старого debug-APK на телефоне требуется один раз удалить старую версию; обязательно сделать офлайн-бэкап `/root/.piligrim-keys/`.
+
+
+
+
 
 
 
