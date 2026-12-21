@@ -55,8 +55,13 @@ fi
 
 DEXDUMP_OK=0
 if [ -n "$DEXDUMP_BIN" ]; then
-  if "$DEXDUMP_BIN" -f "$TMP_DIR/${DEX_FILES[0]}" >/dev/null 2>&1; then
+  if "$DEXDUMP_BIN" -f "$TMP_DIR/${DEX_FILES[0]}" >"$TMP_DIR/${DEX_FILES[0]}.dump" 2>/dev/null; then
     DEXDUMP_OK=1
+    for DEX in "${DEX_FILES[@]}"; do
+      if [ ! -f "$TMP_DIR/${DEX}.dump" ]; then
+        "$DEXDUMP_BIN" -f "$TMP_DIR/$DEX" >"$TMP_DIR/${DEX}.dump" 2>/dev/null || true
+      fi
+    done
   else
     echo "WARN: dexdump ($DEXDUMP_BIN) returned error — falling back to raw descriptor scan."
   fi
@@ -68,7 +73,7 @@ for CLS in "${EXPECTED_CLASSES[@]}"; do
   for DEX in "${DEX_FILES[@]}"; do
     DEX_FULL="$TMP_DIR/$DEX"
     if [ "$DEXDUMP_OK" -eq 1 ]; then
-      if "$DEXDUMP_BIN" -f "$DEX_FULL" | grep -Eq "Class descriptor[[:space:]]*:[[:space:]]*'${CLS}'"; then
+      if grep -Eq "Class descriptor[[:space:]]*:[[:space:]]*'${CLS}'" "$TMP_DIR/${DEX}.dump"; then
         FOUND_IN="$DEX"
         break
       fi
