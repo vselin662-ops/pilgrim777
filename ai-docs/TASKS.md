@@ -8,7 +8,7 @@
 | Ф0-1 | Ф0 | Восстановить модуль app: MainActivity, Sln1VpnService в dex | П-01 | DONE | 2026-12-21 | evidence/step-F0-1-vps.txt |
 | Ф0-2 | Ф0 | Релизный keystore и подпись сборки | П-02 | DONE | 2026-12-21 | evidence/step-F0-2-vps.txt |
 | Ф0-3 | Ф0 | R8 full mode + ProGuard-правила для JNI | П-02 | DONE | 2026-12-21 | evidence/step-F0-3-vps.txt |
-| Ф0-4 | Ф0 | CI/CD: сборка, тесты, подпись из тега | П-02 | WAITING | — | — |
+| Ф0-4 | Ф0 | CI/CD: сборка, тесты, подпись из тега | П-02 | IN_PROGRESS | 2026-12-21 | reports/step-F0-4.md |
 | Ф0-5 | Ф0 | Первый замер базы метрик | П-19 | WAITING | — | — |
 | Ф1-1 | Ф1 | Домены api/call/relay/vpn, TLS 1.3, HSTS | П-06 | WAITING | — | — |
 | Ф1-2 | Ф1 | Клиент без cleartext-эндпоинтов | П-06 | WAITING | — | — |

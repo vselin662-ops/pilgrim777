@@ -64,6 +64,18 @@
 - Коммит: локальный `.git` отсутствует после перезапуска контейнера (история на GitHub / `/opt/pilgrim777`).
 - Риски: перед первой установкой release-APK поверх старого debug-APK на телефоне требуется один раз удалить старую версию; обязательно сделать офлайн-бэкап `/root/.piligrim-keys/`.
 
+## 2026-12-21 19:56 UTC · Диагностика и починка VPN (SLN-2 / SLN-3) + Шаг Ф0-4 (CI/CD)
+- Статус: `IN_PROGRESS` (Ф0-4 ожидает первого прогона GitHub Actions)
+- Что сделано:
+  - Исправлен баг в `android-port/MainActivity.kt`: ключ формата `id:64hex` теперь сохраняется одновременно в `KEY_PSK_SLN3` и `KEY_PSK_SLN2`. На VPS через полное зеркало Google Maven Central выполнена пересборка `:app:assembleRelease` (`BUILD SUCCESSFUL in 1m 15s`, `lintVitalAnalyzeRelease` пройден), APK опубликован в `/var/www/piligrim-dl/piligrim.apk` (`21M`, сертификат `CN=Piligrim`, SHA-256 `fb408788b157132d176c344930bbc0d6b3c3d7a494a16b97bc98fd6b49c896ec`).
+  - Исправлен баг зависания в `sln3-core/src/sln3_jni.cpp`: блокирующий TCP `::connect()` в режиме Split-16K (`8444/tcp`) заменён на неблокирующий с таймаутом `2500 мс` и проверкой `SO_ERROR`.
+  - Подтверждено на VPS (`Screenshot_20261221-225313_f111765f.png`): `sln2-gateway` (`active`, `443/udp`, `client001.key`/`client002.key`) и `sln3-v3` (`active`, `9443/udp`, `8444/tcp`) работают; в `ufw` открыты `9443/udp` и `8444/tcp` (IPv4/IPv6, `Screenshot_20261221-225539_501987ab.png`).
+  - Добавлены файлы шага `Ф0-4`: `android-port/maven-mirror.gradle`, `android-port/check_ci_local.sh`, `.github/workflows/android-release.yml`; обновлён `android-port/install_on_vps.sh` (переход с `--offline` на `--init-script maven-mirror.gradle` в `--release`).
+- Проверка: локально выполняются `bash android-port/check_ci_local.sh`, проверка YAML и `npm run lint` / `npm run build`.
+- Артефакты: `.github/workflows/android-release.yml`, `android-port/maven-mirror.gradle`, `android-port/check_ci_local.sh`, `android-port/install_on_vps.sh`, `android-port/MainActivity.kt`, `sln3-core/src/sln3_jni.cpp`, `ai-docs/reports/step-F0-4.md`, `ai-docs/TASKS.md`
+- Риски: (1) Android Gradle-проект (`/root/piligrim-app-v2`) по-прежнему находится вне git (`ISSUE-002`), поэтому job `android-release` падает fail-fast до переноса проекта в git или подключения self-hosted runner; (2) требуется фактический прогон GitHub Actions после push и подтверждение подключения VPN на телефоне.
+
+
 
 
 

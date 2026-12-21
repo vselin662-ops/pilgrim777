@@ -527,6 +527,69 @@ async def dl_media(req):
     return web.Response(body=data, content_type=mime, headers=headers)
 
 
+SUPPORT_FAQ = [
+    (
+        ("ключ", "актив", "вставить", "sln-2", "sln-3", "sln2", "sln3", "key", "activate", "invite"),
+        "**Как активировать ключ VPN:**\n1. Откройте вкладку **«Туннель»** и нажмите на центральный шестигранник.\n2. Вставьте персональный ключ формата `37.18.102.64|1:ваш_64_hex_ключ`.\n3. Нажмите **«Активировать»** и подтвердите запрос Android VpnService.\n\nЕсли ключ утерян или не подходит — напишите в Telegram @Selin777ru.",
+        "**How to activate your VPN key:**\n1. Open **Tunnel** and tap the center hexagon.\n2. Paste your full key in the format `37.18.102.64|1:your_64_hex_key`.\n3. Tap **Activate** and approve Android VpnService.\n\nIf you need a fresh key, message @Selin777ru.",
+    ),
+    (
+        ("vpn", "впн", "туннел", "исключен", "kill", "крутит", "не включ", "не работ", "ошибк", "маршрут", "резерв", "сбер", "госуслуг", "bypass"),
+        "**Настройка VPN и исключений:**\n1. Нажмите золотой шестигранник на вкладке **«Туннель»**.\n2. В **«Настройки» → «Исключения приложений»** СберБанк Онлайн и Госуслуги идут напрямую, а YouTube и Instagram — через Pilgrim.\n3. **Kill Switch** включён по умолчанию.\n\nЕсли подключение зависает: проверьте формат ключа `37.18.102.64|id:hex`, попробуйте другую сеть (Wi-Fi/LTE) или пришлите скриншот в Telegram @Selin777ru.",
+        "**VPN setup and exceptions:**\n1. Tap the gold hexagon on **Tunnel**.\n2. Manage split routing in **Settings → App Exceptions**.\n3. **Kill Switch** is enabled by default.\n\nIf connecting stalls, verify your `37.18.102.64|id:hex` key, switch Wi-Fi/LTE, or send a screenshot to @Selin777ru.",
+    ),
+    (
+        ("эфир", "стрим", "трансляц", "obs", "whep", "hls", "m3u8", "stream", "live"),
+        "**Как запустить прямой эфир:**\n1. Откройте **«Чат» → «Стримы» → «Начать эфир»**.\n2. Введите название и выберите источник: **Камера / Экран (WebRTC)**, **OBS / MediaMTX (WHEP)** или **HLS (.m3u8)**.\n3. На сцене доступны камера, микрофон, демонстрация экрана, чат и запись эфира.",
+        "**How to start a live stream:**\n1. Open **Chat → Streams → Start stream**.\n2. Enter a title and pick **WebRTC**, **OBS WHEP**, or **HLS (.m3u8)**.\n3. Toggle camera, mic, screen share, live chat, and recording from the stage.",
+    ),
+    (
+        ("звон", "видеовстреч", "встреч", "ссылк", "гост", "камер", "микрофон", "safari", "call", "meeting"),
+        "**Как создать видеовстречу:**\n1. Откройте **«Чат» → «Видео и звонки» → «Новая видеовстреча»**.\n2. Скопируйте ссылку комнаты `NGR-...` и отправьте собеседнику.\n\nГость может войти прямо через **Safari или Chrome** без установки приложения.",
+        "**How to create a video meeting:**\n1. Open **Chat → Video & Calls → New video meeting**.\n2. Copy the `NGR-...` link and share it.\n\nGuests can join from **Safari or Chrome** without installing the app.",
+    ),
+    (
+        ("тариф", "оплат", "цен", "400", "подписк", "амбассад", "друг", "вывод", "сбп", "устройств", "plan", "price", "ambassador"),
+        "**Тариф и Амбассадоры:**\n1. **400 ₽ / мес**, без лимита скорости, до 3 устройств одного владельца.\n2. **+7 бесплатных дней** за каждого оплатившего друга.\n3. От 5 активных друзей — **10%** (от 50 — **15%**), вывод от 1 500 ₽ на СБП.\n\nПо оплате и партнёрству пишите в Telegram @Selin777ru.",
+        "**Plan and Ambassadors:**\n1. **400 ₽ / mo**, uncapped speed, up to 3 personal devices.\n2. **+7 free days** per paying friend.\n3. **10%** recurring from 5+ active friends (**15%** at 50+), payouts from 1,500 ₽.\n\nFor billing or partnerships, message @Selin777ru.",
+    ),
+    (
+        ("профил", "аватар", "фото", "ник", "библ", "стих", "толков", "profile", "avatar", "photo", "bible"),
+        "**Профиль, фото и Библия дня:**\n1. Вкладка **«Чат»** → карточка профиля: смена имени, ника, общины, загрузка фото и копирование `PLN-ID`.\n2. Вкладка **«Туннель»** → нажмите на ссылку стиха или **«Толкование»** для разбора дня.",
+        "**Profile, photos, and Scripture:**\n1. Open **Chat** and tap your profile header to edit name, handle, avatar, or copy your `PLN-ID`.\n2. On **Tunnel**, tap the verse link or **Commentary** for the daily study.",
+    ),
+    (
+        ("карт", "card", "колонк"),
+        "Раздел виртуальной карты **«НА ГРАНИ»** сейчас находится **на паузе** и готовится к будущим обновлениям. Остальные разделы работают в обычном режиме.",
+        "The **NA GRANI** virtual card section is currently **paused** for future updates. All other features are active.",
+    ),
+]
+
+
+async def support_chat(req):
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    message = str(d.get("message", "")).strip()
+    if not message:
+        return web.json_response({"ok": False, "error": "Введите текст вопроса."}, status=400)
+    if len(message) > 2000:
+        return web.json_response({"ok": False, "error": "Сообщение слишком длинное (макс. 2000 символов)."}, status=400)
+    lang = "en" if str(d.get("lang", "ru")).lower() == "en" else "ru"
+    q = message.lower()
+
+    for keywords, ru_reply, en_reply in SUPPORT_FAQ:
+        if any(kw in q for kw in keywords):
+            return web.json_response({"ok": True, "reply": en_reply if lang == "en" else ru_reply})
+
+    fallback = (
+        "I can help right away with:\n1. **VPN setup, activation keys & exceptions**\n2. **Live streams** (WebRTC, OBS WHEP, HLS)\n3. **Video meetings & guest links**\n4. **400 ₽ plan & Ambassadors**\n\nFor account checks or a VPN key, contact **@Selin777ru** or **vselin662@gmail.com**."
+        if lang == "en"
+        else "Уточните тему вопроса — дам точную пошаговую инструкцию:\n1. **VPN, ключ активации и исключения**\n2. **Прямые эфиры** (камера, OBS WHEP, HLS)\n3. **Видеозвонки и гостевые ссылки**\n4. **Тариф 400 ₽, устройства и Амбассадоры**\n\nДля ручной проверки оплаты или выдачи ключа напишите в Telegram **@Selin777ru** или на **vselin662@gmail.com**."
+    )
+    return web.json_response({"ok": True, "reply": fallback})
+
+
 app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares=[cors_middleware])
 app.router.add_get("/health", health)
 app.router.add_get("/ice", ice_config)
@@ -544,6 +607,7 @@ app.router.add_get("/members", list_members)
 app.router.add_post("/contacts/match", match_contacts)
 app.router.add_post("/media", up_media)
 app.router.add_get("/media/{fid}", dl_media)
+app.router.add_post("/support/chat", support_chat)
 
 if __name__ == "__main__":
     web.run_app(app, host="0.0.0.0", port=8095)

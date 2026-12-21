@@ -119,7 +119,11 @@ if [ "$BUILD_MODE" = "release" ]; then
     python3 "$UI_DIR/android-port/apply_r8_config.py" "$APP_DIR"
   fi
   python3 "$UI_DIR/android-port/apply_release_signing.py" "$APP_DIR/app/build.gradle"
-  ./gradlew :app:assembleRelease --offline --no-daemon < /dev/null
+  MIRROR_FLAG=()
+  if [ -f "$UI_DIR/android-port/maven-mirror.gradle" ]; then
+    MIRROR_FLAG=(--init-script "$UI_DIR/android-port/maven-mirror.gradle")
+  fi
+  ./gradlew :app:assembleRelease "${MIRROR_FLAG[@]}" --no-daemon < /dev/null
   BUILT_APK="$APP_DIR/app/build/outputs/apk/release/app-release.apk"
   echo "Done! Release APK output:"
   ls -lh "$BUILT_APK"

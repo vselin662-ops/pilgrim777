@@ -123,3 +123,139 @@ export function buildSupportSystemPrompt(lang: AppLanguage = 'ru'): string {
     PILIGRIM_APP_MANUAL_RU,
   ].join('\n');
 }
+
+interface LocalFaqEntry {
+  keywords: string[];
+  ru: string;
+  en: string;
+}
+
+const LOCAL_FAQ: LocalFaqEntry[] = [
+  {
+    keywords: ['ключ', 'актив', 'вставить', 'sln-2', 'sln-3', 'sln2', 'sln3', 'key', 'activate', 'invite'],
+    ru: `**Как активировать ключ VPN:**
+1. Откройте вкладку **«Туннель»** и нажмите на центральный шестигранник.
+2. В окне **«Активация PILIGRIM VPN»** вставьте персональный ключ целиком в формате \`37.18.102.64|1:ваш_64_hex_ключ\`.
+3. Нажмите **«Активировать»** и подтвердите системный запрос Android VpnService.
+
+Если ключ не подходит или утерян — напишите в Telegram ${SUPPORT_CONTACTS.telegramHandle}, мы проверим и выдадим актуальный доступ.`,
+    en: `**How to activate your VPN key:**
+1. Open the **Tunnel** tab and tap the center hexagon.
+2. In **PILIGRIM VPN Activation**, paste your full key in the format \`37.18.102.64|1:your_64_hex_key\`.
+3. Tap **Activate** and approve the Android VpnService prompt.
+
+If your key is missing or rejected, message ${SUPPORT_CONTACTS.telegramHandle} and we will issue a fresh credential.`,
+  },
+  {
+    keywords: ['vpn', 'впн', 'туннел', 'исключен', 'kill', 'крутит', 'не включ', 'не работ', 'ошибк', 'маршрут', 'резерв', 'сбер', 'госуслуг', 'bypass', 'exception'],
+    ru: `**Настройка VPN и исключений приложений:**
+1. Откройте вкладку **«Туннель»** и нажмите центральный золотой шестигранник (при первом запуске разрешите Android VpnService).
+2. Для разделения трафика перейдите в **«Настройки» → «Исключения приложений»**: СберБанк Онлайн и Госуслуги по умолчанию идут **напрямую**, а YouTube и Instagram — **через Pilgrim**.
+3. **Защита от утечек (Kill Switch)** включена по умолчанию в «Настройки».
+
+**Если VPN долго крутится или не подключается:**
+1. Проверьте, что вставлен полный ключ формата \`37.18.102.64|id:hex\`.
+2. Если обновляли приложение поверх старой версии — один раз очистите данные приложения и введите ключ заново.
+3. Проверьте мобильную сеть / Wi-Fi. Если проблема осталась — отправьте скриншот ошибки в Telegram ${SUPPORT_CONTACTS.telegramHandle}.`,
+    en: `**VPN setup and app exceptions:**
+1. Open **Tunnel** and tap the center gold hexagon (approve the Android VpnService prompt on first run).
+2. Open **Settings → App Exceptions** to choose which apps bypass the tunnel directly (banking, local services) and which route through Pilgrim.
+3. **Kill Switch** is enabled by default in Settings to prevent traffic leaks.
+
+**If the tunnel keeps spinning or fails:**
+1. Verify your key uses the full \`37.18.102.64|id:hex\` format.
+2. After reinstalling over an older build, clear app storage once and re-enter your key.
+3. Test on both Wi-Fi and LTE. If it persists, send a screenshot to ${SUPPORT_CONTACTS.telegramHandle}.`,
+  },
+  {
+    keywords: ['эфир', 'стрим', 'трансляц', 'obs', 'whep', 'hls', 'm3u8', 'dvr', 'stream', 'live', 'broadcast'],
+    ru: `**Как запустить прямой эфир («Стримы»):**
+1. Откройте вкладку **«Чат»** → раздел **«Стримы»**.
+2. Нажмите золотую кнопку **«Начать эфир»**.
+3. Укажите **название трансляции** и при желании тему.
+4. Выберите источник видео:
+   - **Камера / Экран (WebRTC)** — прямой эфир сразу с телефона или ноутбука.
+   - **OBS / MediaMTX (WHEP)** — трансляция с компьютера через OBS с минимальной задержкой.
+   - **Внешний HLS (.m3u8)** — готовая ссылка на поток.
+5. Нажмите запуск: на сцене доступны переключение камеры, микрофон, демонстрация экрана, чат зрителей и запись эфира.
+
+Совет: для стабильной картинки на мобильной сети выберите **480p** или режим **«Только аудио»**.`,
+    en: `**How to start a live stream:**
+1. Open **Chat → Streams**.
+2. Tap **Start stream** in the top right.
+3. Enter a **title** and optional topic.
+4. Pick your video source: **Camera / Screen (WebRTC)**, **OBS / MediaMTX (WHEP)**, or **External HLS (.m3u8)**.
+5. Launch the stage — you can toggle mic/camera, share screen, moderate live chat, and record the broadcast.
+
+Tip: on mobile networks, **480p** or **Audio only** gives the most reliable stream.`,
+  },
+  {
+    keywords: ['звон', 'видеовстреч', 'встреч', 'ссылк', 'гост', 'камер', 'микрофон', 'safari', 'iphone', 'call', 'meeting', 'guest'],
+    ru: `**Как создать видеовстречу и пригласить гостя:**
+1. Перейдите в **«Чат» → «Видео и звонки»**.
+2. Для личного звонка нажмите иконку трубки или камеры у нужного контакта.
+3. Для групповой или гостевой встречи нажмите **«Новая видеовстреча»** — создастся комната \`NGR-...\`.
+4. Скопируйте пригласительную ссылку и отправьте участнику.
+
+Гость может зайти прямо из браузера **Safari или Chrome** без установки приложения — достаточно разрешить доступ к камере и микрофону.`,
+    en: `**How to create a video meeting and share a guest link:**
+1. Open **Chat → Video & Calls**.
+2. Tap the phone or camera icon next to any contact for a direct call.
+3. Tap **New video meeting** to generate an \`NGR-...\` room and copy the guest invite link.
+
+Guests can join right from **Safari or Chrome** without installing the app — just allow camera and microphone permissions.`,
+  },
+  {
+    keywords: ['тариф', 'оплат', 'цен', '400', 'подписк', 'амбассад', 'друг', 'вывод', 'сбп', 'реферал', 'промо', 'устройств', 'tariff', 'price', 'plan', 'ambassador', 'pay', 'withdraw'],
+    ru: `**Тариф, устройства и программа «Амбассадоры»:**
+1. **Единый тариф:** **400 ₽ / мес**, без ограничения скорости (VPN, звонки, видеовстречи, стримы и файлы).
+2. **До 3 устройств одного владельца:** управление и генерация QR для нового устройства находятся во вкладке **«Подписка»**.
+3. **Амбассадоры:**
+   - **+7 бесплатных дней** за каждого оплатившего друга (4–5 друзей окупают месяц).
+   - От **5 активных друзей** — **10%** с каждой оплаты (от **50 друзей** — **15%**).
+   - Вывод средств от **1 500 ₽** на СБП или карту.
+
+По вопросам оплаты, продления или партнёрства 15% напишите в Telegram ${SUPPORT_CONTACTS.telegramHandle}.`,
+    en: `**Plan, devices, and Ambassador rewards:**
+1. **Single plan:** **400 ₽ / mo**, uncapped speed (VPN, calls, meetings, streams, and media).
+2. **Up to 3 personal devices:** manage devices and generate QR invites in the **Plan** tab.
+3. **Ambassadors:**
+   - **+7 free days** per paying friend (4–5 friends cover your month).
+   - **10%** recurring from 5+ active friends (**15%** at 50+).
+   - Payouts from **1,500 ₽** via SBP or card.
+
+For billing or 15% partner requests, reach us at ${SUPPORT_CONTACTS.telegramHandle}.`,
+  },
+  {
+    keywords: ['профил', 'аватар', 'фото', 'ник', 'общин', 'церк', 'id', 'pln', 'релиз', 'голос', 'библ', 'стих', 'толков', 'profile', 'avatar', 'photo', 'bible'],
+    ru: `**Профиль, фото, мессенджер и Библия дня:**
+1. **Профиль и аватар:** во вкладке **«Чат»** нажмите на свою карточку профиля в шапке — там можно изменить имя, ник \`@handle\`, общину, загрузить фото и скопировать свой \`PLN-ID\`.
+2. **Переписка:** доступны текст, голосовые сообщения, фото (автосжатие), файлы, стикеры и отправка стиха из Синодальной Библии.
+3. **Толкование дня:** на вкладке **«Туннель»** нажмите на ссылку стиха или **«Толкование»**, затем **«Погружение в изучение»**.`,
+    en: `**Profile, photos, messaging, and daily Scripture:**
+1. **Profile & avatar:** in **Chat**, tap your profile header to update your name, \`@handle\`, community, upload a photo, or copy your \`PLN-ID\`.
+2. **Messaging:** text, voice notes, compressed photos, files, stickers, and Bible verse sharing.
+3. **Daily study:** on **Tunnel**, tap the verse link or **Commentary**, then **Deep Dive**.`,
+  },
+  {
+    keywords: ['карт', 'card', 'колонк', 'виртуальн'],
+    ru: `Раздел виртуальной карты **«НА ГРАНИ»** (и AI-колонка) сейчас находится **на паузе** и готовится к будущим обновлениям. Остальные разделы — VPN, чат, видеовстречи и стримы — работают в обычном режиме.`,
+    en: `The **NA GRANI** virtual card section is currently **paused** for future updates. VPN, chat, video meetings, and live streams are active as usual.`,
+  },
+];
+
+export function matchLocalSupportAnswer(query: string, lang: AppLanguage = 'ru'): string {
+  const q = query.toLowerCase().trim();
+  const isEn = lang === 'en';
+
+  for (const entry of LOCAL_FAQ) {
+    if (entry.keywords.some((kw) => q.includes(kw))) {
+      return isEn ? entry.en : entry.ru;
+    }
+  }
+
+  return isEn
+    ? `I want to give you an accurate answer rather than guess. Here is what I can help with right away:\n\n1. **VPN setup, activation keys & exceptions**\n2. **Live streams** (WebRTC, OBS WHEP, HLS)\n3. **Video meetings & guest links**\n4. **400 ₽ plan & Ambassador rewards**\n\nFor personal account checks, billing, or a new VPN key, message **${SUPPORT_CONTACTS.telegramHandle}** or email **${SUPPORT_CONTACTS.email}**.`
+    : `Чтобы не вводить вас в заблуждение, уточните тему вопроса — я сразу дам точную пошаговую инструкцию:\n\n1. **VPN, ключ активации и исключения приложений**\n2. **Прямые эфиры** (камера, OBS WHEP, HLS)\n3. **Видеозвонки и гостевые ссылки**\n4. **Тариф 400 ₽, устройства и Амбассадоры**\n\nЕсли нужен ручной разбор, проверка оплаты или выдача ключа — напишите напрямую в Telegram **${SUPPORT_CONTACTS.telegramHandle}** или на **${SUPPORT_CONTACTS.email}**.`;
+}
+

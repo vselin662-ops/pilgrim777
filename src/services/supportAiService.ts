@@ -1,5 +1,8 @@
+import { matchLocalSupportAnswer } from '../data/appSupportKnowledge';
 import { MESSENGER_RELAY_BASE_URL } from './piligrimMessengerBridge';
 import type { AppLanguage, SupportMessage } from '../types/piligrim';
+
+const REQUEST_TIMEOUT_MS = 8500;
 
 function resolveSupportEndpoint(): string {
   if (typeof window !== 'undefined') {
@@ -18,35 +21,40 @@ export async function askSupportAi(params: {
   lang: AppLanguage;
 }): Promise<string> {
   const endpoint = resolveSupportEndpoint();
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: params.message,
-      history: params.history.slice(-12).map((m) => ({
-        sender: m.sender,
-        text: m.text,
-      })),
-      sessionId: params.sessionId,
-      lang: params.lang,
-    }),
-  });
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  let payload: { ok?: boolean; reply?: string; error?: string } | null = null;
   try {
-    payload = (await res.json()) as { ok?: boolean; reply?: string; error?: string };
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        message: params.message,
+        history: params.history.slice(-12).map((m) => ({
+          sender: m.sender,
+          text: m.text,
+        })),
+        sessionId: params.sessionId,
+        lang: params.lang,
+      }),
+    });
+
+    let payload: { ok?: boolean; reply?: string; error?: string } | null = null;
+    try {
+      payload = (await res.json()) as { ok?: boolean; reply?: string; error?: string };
+    } catch {
+      payload = null;
+    }
+
+    if (res.ok && payload?.ok && payload.reply) {
+      return payload.reply;
+    }
   } catch {
-    payload = null;
+    // Network error, timeout, or unreachable relay — fall back immediately to curated guide
+  } finally {
+    window.clearTimeout(timer);
   }
 
-  if (!res.ok || !payload?.ok || !payload.reply) {
-    throw new Error(
-      payload?.error ||
-        (params.lang === 'en'
-          ? 'Support service is temporarily unavailable. Please contact @Selin777ru or vselin662@gmail.com.'
-          : 'Сервис ИИ-поддержки временно недоступен. Напишите напрямую в Telegram @Selin777ru или на vselin662@gmail.com.')
-    );
-  }
-
-  return payload.reply;
+  return matchLocalSupportAnswer(params.message, params.lang);
 }

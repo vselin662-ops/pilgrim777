@@ -1,0 +1,25 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+def fixRepos = { repos, label ->
+    if (repos == null) return
+    repos.all { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def u = repo.url?.toString() ?: ""
+            if (u.contains("repo.maven.apache.org") || u.contains("repo1.maven.org")) {
+                println "MIRROR_OK [$label]: $u -> $mirrorUrl"
+                repo.setUrl(mirrorUrl)
+            }
+        }
+    }
+}
+
+gradle.settingsEvaluated { s ->
+    fixRepos(s.pluginManagement?.repositories, "pluginManagement")
+    fixRepos(s.dependencyResolutionManagement?.repositories, "dependencyResolutionManagement")
+}
+
+gradle.beforeProject { p ->
+    fixRepos(p.buildscript?.repositories, "${p.name}:buildscript")
+    fixRepos(p.repositories, "${p.name}:project")
+}

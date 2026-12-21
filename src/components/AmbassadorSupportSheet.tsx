@@ -5,8 +5,8 @@ import {
   Check,
   Copy,
   Gift,
-  Loader2,
   Mail,
+  RotateCcw,
   Send,
   ShieldCheck,
   Users,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SUPPORT_CONTACTS } from '../data/appSupportKnowledge';
 import { askSupportAi } from '../services/supportAiService';
+import { FormattedSupportText } from './support/FormattedSupportText';
 import type { AppLanguage, SupportMessage } from '../types/piligrim';
 
 interface AmbassadorSupportSheetProps {
@@ -72,6 +73,7 @@ export function AmbassadorSupportSheet({
   const [isReplying, setIsReplying] = useState(false);
   const [supportError, setSupportError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showMobileContacts, setShowMobileContacts] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const sessionIdRef = useRef<string>(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -211,9 +213,9 @@ export function AmbassadorSupportSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-2xl lg:max-w-4xl max-h-[90vh] lg:h-[78vh] flex flex-col bg-[#090D16] border border-[#D6B87C]/25 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-[0_32px_100px_rgba(0,0,0,0.65)]">
-        <div className="py-3.5 px-5 sm:px-7 border-b border-white/[0.08] shrink-0 bg-[#070A12]/80">
-          <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 sm:hidden" />
+      <div className="w-full sm:max-w-2xl lg:max-w-4xl h-[92dvh] sm:h-[82vh] max-h-[840px] flex flex-col bg-[#080B13] border border-[#D6B87C]/22 rounded-t-[28px] sm:rounded-[28px] overflow-hidden shadow-[0_32px_100px_rgba(0,0,0,0.72)]">
+        <div className="py-3 px-4 sm:px-6 border-b border-white/[0.07] shrink-0 bg-[#060910]">
+          <div className="w-9 h-1 rounded-full bg-white/15 mx-auto mb-2.5 sm:hidden" />
           <div className="flex items-center justify-between gap-4">
             <div
               className="inline-flex items-center p-1 bg-[#05070D] border border-white/[0.08] rounded-xl"
@@ -258,7 +260,13 @@ export function AmbassadorSupportSheet({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-7">
+        <div
+          className={
+            sheetTab === 'ambassador'
+              ? 'flex-1 min-h-0 overflow-y-auto p-5 sm:p-7'
+              : 'flex-1 min-h-0 overflow-hidden flex flex-col'
+          }
+        >
           {sheetTab === 'ambassador' ? (
             <div className="space-y-6">
               <div className="space-y-1.5">
@@ -513,50 +521,196 @@ export function AmbassadorSupportSheet({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full min-h-[420px]">
-              {/* Left: Spacious full-height Support Chat */}
-              <div className="lg:col-span-8 flex flex-col gap-3 min-h-0">
-                <div className="space-y-1 shrink-0">
-                  <h2 className="font-luxury text-2xl sm:text-3xl font-semibold text-[#F4EFE6]">
-                    {isEn ? 'Support Chat' : 'Чат с поддержкой'}
-                  </h2>
-                  <p className="text-xs text-[#9B9488]">
-                    {isEn
-                      ? 'Ask about VPN, video meetings, streams, or account settings.'
-                      : 'Пошаговая помощь по VPN, видеовстречам, эфирам и настройкам.'}
-                  </p>
+            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
+              {/* Left: Full-height pinned Support Chat */}
+              <div className="lg:col-span-8 flex flex-col min-h-0 h-full">
+                {/* Quiet luxury chat header */}
+                <div className="px-4 sm:px-6 py-3 border-b border-white/[0.06] bg-[#0A0E18]/80 flex items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      aria-hidden="true"
+                      className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#171E2E] to-[#0D121D] border border-[#D6B87C]/35 flex items-center justify-center shrink-0"
+                    >
+                      <span className="font-luxury text-base font-semibold text-[#E7CFA2] leading-none">
+                        P
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="font-luxury text-[19px] sm:text-xl font-semibold text-[#F4EFE6] leading-tight truncate">
+                        {isEn ? 'Piligrim Support' : 'Поддержка Piligrim'}
+                      </h2>
+                      <p className="text-[11px] text-[#9A9386] truncate">
+                        {isEn
+                          ? 'VPN, video calls, live streams & account help'
+                          : 'VPN, видеовстречи, эфиры и настройки'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileContacts((v) => !v)}
+                      className="lg:hidden min-h-[36px] px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-[11px] font-medium text-[#DFD8CA] cursor-pointer transition-colors"
+                    >
+                      {showMobileContacts
+                        ? isEn
+                          ? 'Chat'
+                          : 'К чату'
+                        : isEn
+                          ? 'Contacts'
+                          : 'Контакты'}
+                    </button>
+                    {messages.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMessages(getInitialSupportMessages(lang));
+                          setSupportError(null);
+                          setDraft('');
+                          sessionIdRef.current =
+                            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                              ? `sup-${crypto.randomUUID()}`
+                              : `sup-${Date.now().toString(36)}`;
+                        }}
+                        aria-label={isEn ? 'Clear chat' : 'Начать новый диалог'}
+                        title={isEn ? 'New conversation' : 'Новый диалог'}
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#9A9386] hover:text-[#E7CFA2] hover:bg-white/[0.05] cursor-pointer transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
+                {/* Mobile collapsible direct contacts drawer */}
+                {showMobileContacts && (
+                  <div className="lg:hidden px-4 py-3 border-b border-white/[0.06] bg-[#0B101B] space-y-2.5 shrink-0">
+                    {contacts.map((c) => {
+                      const Icon = c.icon;
+                      return (
+                        <div
+                          key={c.id}
+                          className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#0F1523] border border-white/[0.07]"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-[#161E30] border border-[#D6B87C]/25 flex items-center justify-center text-[#E7CFA2] shrink-0">
+                              <Icon className="w-3.5 h-3.5" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-[#F4EFE6]">{c.name}</div>
+                              <div className="text-[11px] font-mono text-[#9A9386] truncate">
+                                {c.value}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => copyText(c.id, c.rawCopy)}
+                              aria-label={isEn ? 'Copy' : 'Копировать'}
+                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white/[0.05] text-[#DFD8CA] cursor-pointer"
+                            >
+                              {copiedKey === c.id ? (
+                                <Check className="w-3.5 h-3.5 text-[#E7CFA2]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <a
+                              href={c.href}
+                              target={c.href.startsWith('http') ? '_blank' : undefined}
+                              rel={c.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                              className="min-h-[34px] px-3 inline-flex items-center rounded-lg bg-[#D6B87C]/15 text-[#E7CFA2] text-[11px] font-semibold whitespace-nowrap"
+                            >
+                              {c.actionLabel}
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Scrolling message list */}
                 <div
                   ref={chatScrollRef}
-                  className="flex-1 min-h-[240px] lg:min-h-0 p-4 rounded-2xl bg-[#070A12] border border-white/[0.08] space-y-3 overflow-y-auto"
+                  className="flex-1 min-h-0 px-4 sm:px-6 py-4 space-y-4 overflow-y-auto overscroll-contain"
                 >
-                  {messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${
-                        msg.sender === 'user' ? 'items-end' : 'items-start'
-                      }`}
-                    >
+                  {messages.map((msg) => {
+                    const isUser = msg.sender === 'user';
+                    return (
                       <div
-                        className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${
-                          msg.sender === 'user'
-                            ? 'bg-[#D6B87C] text-[#080A0F] font-medium'
-                            : 'bg-[#121827] text-[#EAE4D8] border border-white/[0.06]'
-                        }`}
+                        key={msg.id}
+                        className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                       >
-                        {msg.text}
+                        {!isUser && (
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#8E877B] mb-1 px-0.5">
+                            <span className="font-medium text-[#C8B99B]">Piligrim</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{msg.time}</span>
+                          </div>
+                        )}
+                        <div
+                          className={
+                            isUser
+                              ? 'max-w-[85%] px-4 py-2.5 rounded-2xl rounded-br-md bg-[#D6B87C] text-[#090B10] text-sm font-medium leading-relaxed whitespace-pre-line'
+                              : 'max-w-[92%] sm:max-w-[86%] px-4 py-3.5 rounded-2xl rounded-tl-md bg-[#101624] border border-white/[0.07]'
+                          }
+                        >
+                          {isUser ? msg.text : <FormattedSupportText text={msg.text} />}
+                        </div>
+
+                        {isUser ? (
+                          <span className="text-[11px] text-[#7A7469] mt-1 px-1">{msg.time}</span>
+                        ) : (
+                          msg.id !== 'm-1' && (
+                            <div className="flex items-center gap-3 mt-1.5 px-1">
+                              <button
+                                type="button"
+                                onClick={() => copyText(`msg-${msg.id}`, msg.text)}
+                                className="inline-flex items-center gap-1 text-[11px] text-[#8E877B] hover:text-[#E7CFA2] cursor-pointer transition-colors"
+                              >
+                                {copiedKey === `msg-${msg.id}` ? (
+                                  <Check className="w-3 h-3 text-[#E7CFA2]" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>
+                                  {copiedKey === `msg-${msg.id}`
+                                    ? isEn
+                                      ? 'Copied'
+                                      : 'Скопировано'
+                                    : isEn
+                                      ? 'Copy reply'
+                                      : 'Копировать'}
+                                </span>
+                              </button>
+                              <a
+                                href={`${SUPPORT_CONTACTS.telegramUrl}?text=${encodedMsg}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] text-[#8E877B] hover:text-[#E7CFA2] transition-colors"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>{isEn ? 'Ask a human' : 'Написать человеку'}</span>
+                              </a>
+                            </div>
+                          )
+                        )}
                       </div>
-                      <span className="text-[11px] text-[#7E7A72] mt-1 px-1">{msg.time}</span>
-                    </div>
-                  ))}
+                    );
+                  })}
+
                   {isReplying && (
-                    <div className="flex items-start">
-                      <div className="px-4 py-2.5 rounded-2xl bg-[#121827] text-[#E7CFA2] text-xs inline-flex items-center gap-2 border border-white/[0.06]">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>
-                          {isEn ? 'Preparing step-by-step guide...' : 'Подбираю пошаговую инструкцию...'}
+                    <div className="flex flex-col items-start">
+                      <div className="px-4 py-3 rounded-2xl rounded-tl-md bg-[#101624] border border-[#D6B87C]/15 inline-flex items-center gap-2 text-xs text-[#C8B99B]">
+                        <span className="flex items-center gap-1" aria-hidden="true">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#D6B87C] animate-pulse" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#D6B87C]/70 animate-pulse [animation-delay:150ms]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#D6B87C]/45 animate-pulse [animation-delay:300ms]" />
                         </span>
+                        <span>{isEn ? 'Preparing answer...' : 'Подбираю ответ...'}</span>
                       </div>
                     </div>
                   )}
@@ -565,84 +719,96 @@ export function AmbassadorSupportSheet({
                 {supportError && (
                   <div
                     role="alert"
-                    className="px-3.5 py-2.5 rounded-xl bg-rose-950/50 border border-rose-500/35 text-xs text-rose-200 leading-relaxed shrink-0"
+                    className="mx-4 sm:mx-6 mb-2 px-3.5 py-2 rounded-xl bg-rose-950/50 border border-rose-500/35 text-xs text-rose-200 leading-relaxed shrink-0"
                   >
                     {supportError}
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5 shrink-0">
-                  {(isEn
-                    ? [
-                        'How to start a live stream?',
-                        'How to share a guest video call link?',
-                        'VPN setup & app exceptions',
-                        '400 ₽ plan & ambassador rewards',
-                      ]
-                    : [
-                        'Как запустить прямой эфир?',
-                        'Как создать видеовстречу?',
-                        'Настройка VPN и исключений',
-                        'Тариф 400 ₽ и амбассадоры',
-                      ]
-                  ).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      disabled={isReplying}
-                      onClick={() => handleSendMessage(undefined, q)}
-                      className="min-h-[34px] px-3 py-1 rounded-lg bg-[#101624] hover:bg-[#172034] disabled:opacity-50 border border-white/[0.07] text-xs text-[#DFD8CA] cursor-pointer text-left transition-colors"
-                    >
-                      {q}
-                    </button>
-                  ))}
+                {/* Compact single-row horizontal quick topics */}
+                <div className="px-4 sm:px-6 pt-2 pb-2 border-t border-white/[0.06] bg-[#070A12] shrink-0">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {(isEn
+                      ? [
+                          'VPN key & setup',
+                          'Live stream',
+                          'Video call link',
+                          '400 ₽ & rewards',
+                          'Profile & avatar',
+                        ]
+                      : [
+                          'Настройка VPN и ключ',
+                          'Прямой эфир',
+                          'Видеовстреча',
+                          'Тариф 400 ₽ и бонусы',
+                          'Профиль и фото',
+                        ]
+                    ).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={isReplying}
+                        onClick={() => handleSendMessage(undefined, q)}
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-[#0F1523] hover:bg-[#161E31] hover:border-[#D6B87C]/30 disabled:opacity-50 border border-white/[0.07] text-[12px] text-[#DFD8CA] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <form onSubmit={handleSendMessage} className="flex gap-2 shrink-0">
+                {/* Pinned composer bar — never clipped on mobile */}
+                <form
+                  onSubmit={handleSendMessage}
+                  className="px-4 sm:px-6 pt-2 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-[#070A12] flex items-center gap-2 shrink-0"
+                >
                   <input
                     type="text"
                     value={draft}
                     disabled={isReplying}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={
-                      isEn
-                        ? 'Write your question...'
-                        : 'Напишите вопрос — например, как настроить эфир или VPN…'
+                      isEn ? 'Ask any question...' : 'Опишите вопрос по приложению…'
                     }
                     aria-label={isEn ? 'Support message' : 'Сообщение в поддержку'}
-                    className="flex-1 min-w-0 min-h-[46px] px-4 rounded-xl bg-[#070A12] border border-white/[0.1] text-sm text-[#F4EFE6] placeholder:text-[#6E6A63] focus:outline-none focus:border-[#D6B87C]/60 disabled:opacity-60"
+                    className="flex-1 min-w-0 min-h-[46px] px-4 rounded-xl bg-[#0D121E] border border-white/[0.1] text-sm text-[#F4EFE6] placeholder:text-[#6E6A63] focus:outline-none focus:border-[#D6B87C]/55 disabled:opacity-60 transition-colors"
                   />
                   <button
                     type="submit"
                     disabled={isReplying || !draft.trim()}
-                    className="min-h-[46px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-50 text-[#080A0F] text-sm font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
+                    aria-label={isEn ? 'Send message' : 'Отправить сообщение'}
+                    className="min-h-[46px] min-w-[46px] sm:px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-45 text-[#080A0F] text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
                   >
-                    {isReplying ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
-                    <span>{isEn ? 'Send' : 'Отправить'}</span>
+                    <Send className="w-4 h-4" />
+                    <span className="hidden sm:inline">{isEn ? 'Send' : 'Отправить'}</span>
                   </button>
                 </form>
               </div>
 
-              {/* Right: Direct channels & calm info */}
-              <div className="lg:col-span-4 lg:border-l lg:border-white/[0.07] lg:pl-6 space-y-5 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="text-xs font-medium text-[#C8B99B]">
-                    {isEn ? 'Direct support channels' : 'Прямая связь с поддержкой'}
+              {/* Right: Serene desktop direct-support rail */}
+              <div className="hidden lg:flex lg:col-span-4 border-l border-white/[0.07] bg-[#060910]/60 p-6 flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <div className="space-y-1">
+                    <div className="text-xs font-medium text-[#C8B99B]">
+                      {isEn ? 'Direct support' : 'Живая поддержка'}
+                    </div>
+                    <p className="text-xs text-[#8E877B] leading-relaxed">
+                      {isEn
+                        ? 'Billing, VPN key reissue, or personal partnership requests.'
+                        : 'По оплате, выдаче ключа VPN или личному партнёрству.'}
+                    </p>
                   </div>
+
                   <div className="space-y-3">
                     {contacts.map((c) => {
                       const Icon = c.icon;
                       return (
                         <div
                           key={c.id}
-                          className="p-4 rounded-2xl bg-[#0C111D] border border-white/[0.08] space-y-3"
+                          className="p-4 rounded-2xl bg-[#0C111D] border border-white/[0.07] space-y-3"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-[#141C2E] border border-[#D6B87C]/25 flex items-center justify-center text-[#E7CFA2] shrink-0">
+                            <div className="w-9 h-9 rounded-xl bg-[#141C2E] border border-[#D6B87C]/25 flex items-center justify-center text-[#E7CFA2] shrink-0">
                               <Icon className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
@@ -657,20 +823,28 @@ export function AmbassadorSupportSheet({
                             <button
                               type="button"
                               onClick={() => copyText(c.id, c.rawCopy)}
-                              className="flex-1 min-h-[38px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer"
+                              className="flex-1 min-h-[38px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs text-[#DFD8CA] cursor-pointer transition-colors"
                             >
                               {copiedKey === c.id ? (
                                 <Check className="w-3.5 h-3.5 text-[#E7CFA2]" />
                               ) : (
                                 <Copy className="w-3.5 h-3.5" />
                               )}
-                              <span>{copiedKey === c.id ? (isEn ? 'Copied' : 'Скопировано') : (isEn ? 'Copy' : 'Копировать')}</span>
+                              <span>
+                                {copiedKey === c.id
+                                  ? isEn
+                                    ? 'Copied'
+                                    : 'Скопировано'
+                                  : isEn
+                                    ? 'Copy'
+                                    : 'Копировать'}
+                              </span>
                             </button>
                             <a
                               href={c.href}
                               target={c.href.startsWith('http') ? '_blank' : undefined}
                               rel={c.href.startsWith('http') ? 'noopener noreferrer' : undefined}
-                              className="flex-1 min-h-[38px] px-3 inline-flex items-center justify-center rounded-xl bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] text-xs font-semibold whitespace-nowrap"
+                              className="flex-1 min-h-[38px] px-3 inline-flex items-center justify-center rounded-xl bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-[#E7CFA2] text-xs font-semibold whitespace-nowrap transition-colors"
                             >
                               {c.actionLabel}
                             </a>
@@ -681,10 +855,10 @@ export function AmbassadorSupportSheet({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.07] text-xs text-[#8F897F] leading-relaxed">
+                <div className="pt-4 border-t border-white/[0.07] text-xs text-[#8E877B] leading-relaxed">
                   {isEn
-                    ? 'When you tap Telegram or Email, your latest question from the chat is attached automatically so you don’t have to retype it.'
-                    : 'При переходе в Telegram или Почту ваш последний вопрос из чата подставится автоматически — повторять его не нужно.'}
+                    ? 'Your latest chat question is attached automatically when opening Telegram or Email.'
+                    : 'При переходе в Telegram или Почту ваш последний вопрос из чата подставится автоматически.'}
                 </div>
               </div>
             </div>

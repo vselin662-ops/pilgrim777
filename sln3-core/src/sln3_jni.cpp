@@ -4,8 +4,10 @@
 
 #include <arpa/inet.h>
 #include <atomic>
+#include <cerrno>
 #include <cstring>
 #include <ctime>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -227,9 +229,24 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
   if (!hello.has_value()) return env->NewStringUTF("ERR_HELLO_BUILD");
 
   if (mode_code == 2) {
-    if (::connect(sfd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) < 0) {
+    const int flags = ::fcntl(sfd, F_GETFL, 0);
+    if (flags >= 0) ::fcntl(sfd, F_SETFL, flags | O_NONBLOCK);
+    const int rc = ::connect(sfd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+    if (rc < 0 && errno != EINPROGRESS) {
       return env->NewStringUTF("ERR_TCP_CONNECT");
     }
+    if (rc < 0) {
+      struct pollfd pfd{sfd, POLLOUT, 0};
+      if (::poll(&pfd, 1, 2500) <= 0) {
+        return env->NewStringUTF("ERR_TCP_TIMEOUT");
+      }
+      int so_err = 0;
+      socklen_t len = sizeof(so_err);
+      if (::getsockopt(sfd, SOL_SOCKET, SO_ERROR, &so_err, &len) < 0 || so_err != 0) {
+        return env->NewStringUTF("ERR_TCP_CONNECT");
+      }
+    }
+    if (flags >= 0) ::fcntl(sfd, F_SETFL, flags);
     if (!send_split_frame(sfd, *hello)) {
       return env->NewStringUTF("ERR_TCP_SEND");
     }
