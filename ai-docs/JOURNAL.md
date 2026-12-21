@@ -73,7 +73,12 @@
   - Добавлены файлы шага `Ф0-4`: `android-port/maven-mirror.gradle`, `android-port/check_ci_local.sh`, `.github/workflows/android-release.yml`; обновлён `android-port/install_on_vps.sh` (переход с `--offline` на `--init-script maven-mirror.gradle` в `--release`).
 - Проверка: локально выполняются `bash android-port/check_ci_local.sh`, проверка YAML и `npm run lint` / `npm run build`.
 - Артефакты: `.github/workflows/android-release.yml`, `android-port/maven-mirror.gradle`, `android-port/check_ci_local.sh`, `android-port/install_on_vps.sh`, `android-port/MainActivity.kt`, `sln3-core/src/sln3_jni.cpp`, `ai-docs/reports/step-F0-4.md`, `ai-docs/TASKS.md`
-- Риски: (1) Android Gradle-проект (`/root/piligrim-app-v2`) по-прежнему находится вне git (`ISSUE-002`), поэтому job `android-release` падает fail-fast до переноса проекта в git или подключения self-hosted runner; (2) требуется фактический прогон GitHub Actions после push и подтверждение подключения VPN на телефоне.
+- Риски: (1) Android Gradle-проект (`/root/piligrim-app-v2`) по-прежнему находится вне git (`ISSUE-002`), поэтому job `android-release` падает fail-fast до переноса проекта в git или подключения self-hosted runner; (2) требуется фактический прогон GitHub Actions после push.
+
+## 2026-12-21 21:03 UTC · Подтверждение работы на живом устройстве
+- Статус: подтверждено оператором
+- Факт: подписанный release APK установлен (`verify_apk.sh` исправлен от `SIGPIPE`/141, все 5 классов в `classes.dex` подтверждены скрином `Screenshot_20261221-232108_28afeeca.png`, `SLN-2: active`, `/support/chat` отвечает `{"ok": true}`); на телефоне **VPN подключается**, **Instagram летает**, **YouTube работает** (есть периодические подвисания — заберём в замер базы `Ф0-5` и тюнинг MTU/транспорта `Ф2-5`). Чат поддержки отвечает через статический FAQ (полноценный серверный ИИ отложен до `Ф1-1` / HTTPS по указанию оператора).
+
 
 
 
