@@ -1,0 +1,42 @@
+# Фактический вывод проверки VPS — Шаг Ф0-1
+Дата (UTC): 2026-12-21 08:01 UTC (время на VPS: Mon Dec 21 10:58–11:01 MSK 2026)
+Источники: скриншоты оператора (`Screenshot_20261221-105848_171968fb.png`, `Screenshot_20261221-105858_4ab7a66d.png`, `Screenshot_20261221-105902_28293247.png`, `Screenshot_20261221-110107_eebe0ef2.png`, `Screenshot_20261221-110114_e87284e6.png`)
+
+## Проверка /root/piligrim-app-v2
+- `/root/piligrim-app-v2/settings.gradle:5` -> `include ':app'`
+- `/root/piligrim-app-v2/app/build.gradle`:
+  - `id 'com.android.application'`
+  - `id 'org.jetbrains.kotlin.android'`
+  - `namespace 'com.piligrim.vpn'`
+  - `compileSdk 34`, `targetSdk 34`, `minSdk 26`
+  - `applicationId 'com.piligrim.vpn'`, `versionCode 3`, `versionName '2.1-pq'`
+  - `packaging.jniLibs.useLegacyPackaging = true`
+  - `compileOptions` / `kotlinOptions`: Java 17 (дубликат блока `compileOptions` в конце файла)
+  - `buildTypes.release`: `minifyEnabled true`, `proguard-rules.pro` (отсутствуют `signingConfig` и `shrinkResources`)
+- `/root/piligrim-app-v2/app/src/main/java/com/piligrim/vpn/`:
+  - `MainActivity.kt` (22924 B, Dec 17 17:37)
+  - `Sln1Core.kt` (334 B, Nov 17 19:36)
+  - `Sln1VpnService.kt` (10410 B, Dec 17 17:37)
+  - `Sln2Core.kt` (335 B, Nov 20 17:22)
+  - `Sln3Core.kt` (741 B, Dec 17 17:37)
+
+## Проверка DEX и lib внутри /var/www/piligrim-dl/piligrim.apk
+DEX entries:
+- `classes.dex` (2309076 bytes) -> `[]`
+- `classes2.dex` (1644 bytes) -> `[]`
+- `classes3.dex` (48944 bytes) -> `['MainActivity', 'Sln1VpnService', 'Sln1Core', 'Sln2Core', 'Sln3Core']`
+
+Native libraries:
+- `lib/arm64-v8a/libc++_shared.so`
+- `lib/arm64-v8a/libsln1.so`
+- `lib/arm64-v8a/libsln2.so`
+- `lib/arm64-v8a/libsln3.so`
+- `lib/armeabi-v7a/libsln3.so`
+- `lib/x86_64/libsln3.so`
+
+## Дополнительно зафиксировано (для Ф1-7)
+- Ubuntu 22.04.5 LTS: 149 pending updates (64 security), `*** System restart required ***`.
+- В `/root` обнаружен каталог `cert` (содержимое не читалось).
+
+## Вердикт по Ф0-1
+Находка № 1 внешнего аудита («отсутствуют MainActivity и Sln1VpnService в dex») является ложноположительной: анализатор проверил только `classes.dex`, тогда как все 5 классов приложения находятся в `classes3.dex`.

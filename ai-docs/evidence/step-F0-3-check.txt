@@ -1,0 +1,11 @@
+=== STEP F0-3 LOCAL CHECKS (RE-RUN) ===
+2026-12-21 08:09 UTC
+OK: install_on_vps.sh
+OK: apply_r8_config.py
+R8 patch run 1: 0 OK: Updated /tmp/tmpm0p1dc4i/app/build.gradle (backup: /tmp/tmpm0p1dc4i/app/build.gradle.bak.20261221_080953)
+OK: Set android.enableR8.fullMode=true in /tmp/tmpm0p1dc4i/gradle.properties
+R8 patch run 2 (idempotent): 0 INFO: app/build.gradle already has shrinkResources and no duplicate compileOptions.
+INFO: gradle.properties already sets android.enableR8.fullMode=true.
+Signing patch run 3: 0 OK: Patched /tmp/tmpm0p1dc4i/app/build.gradle (backup: /tmp/tmpm0p1dc4i/app/build.gradle.bak.20261221_080953)
+ASSERTIONS PASSED: compileOptions=1, shrinkResources=true, minifyEnabled=true, R8.fullMode=true, braces balanced.
+PROGUARD RULES CHECK PASSED: all required keep tokens present, no forbidden flags.

@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK_PATH="${1:-/var/www/piligrim-dl/piligrim.apk}"
+APK_PATH=""
+REQUIRE_RELEASE=0
+for ARG in "$@"; do
+  case "$ARG" in
+    --require-release) REQUIRE_RELEASE=1 ;;
+    *) APK_PATH="$ARG" ;;
+  esac
+done
+APK_PATH="${APK_PATH:-/var/www/piligrim-dl/piligrim.apk}"
+
 EXPECTED_CLASSES=(
   "Lcom/piligrim/vpn/MainActivity;"
   "Lcom/piligrim/vpn/Sln1VpnService;"
@@ -79,19 +88,41 @@ APKSIGNER_BIN="$(command -v apksigner || true)"
 if [ -z "$APKSIGNER_BIN" ]; then
   APKSIGNER_BIN="$(find /opt/android-sdk /root/Android/Sdk /usr/lib/android-sdk -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
 fi
+SIG_FAIL=0
 if [ -n "$APKSIGNER_BIN" ]; then
-  SIG_OUT="$("$APKSIGNER_BIN" verify --print-certs "$APK_PATH" 2>&1 || true)"
+  set +e
+  SIG_OUT="$("$APKSIGNER_BIN" verify --print-certs "$APK_PATH" 2>&1)"
+  SIG_RC=$?
+  set -e
   echo "$SIG_OUT"
-  if echo "$SIG_OUT" | grep -qi "Android Debug"; then
-    echo "WARN: APK is signed with Android Debug certificate (release signing pending step F0-2)."
+  if [ "$SIG_RC" -ne 0 ]; then
+    echo "FAIL: apksigner verify returned exit code $SIG_RC"
+    SIG_FAIL=1
+  elif echo "$SIG_OUT" | grep -qi "Android Debug"; then
+    if [ "$REQUIRE_RELEASE" -eq 1 ]; then
+      echo "FAIL: Release mode forbids Android Debug certificate!"
+      SIG_FAIL=1
+    else
+      echo "WARN: APK is signed with Android Debug certificate (release signing pending step F0-2)."
+    fi
   fi
 else
-  echo "INFO: apksigner not installed in PATH — signature check skipped."
+  if [ "$REQUIRE_RELEASE" -eq 1 ]; then
+    echo "FAIL: apksigner not found — cannot verify release signature."
+    SIG_FAIL=1
+  else
+    echo "INFO: apksigner not installed in PATH — signature check skipped."
+  fi
 fi
 
 if [ "$MISSING_REQUIRED" -ne 0 ]; then
   echo "FAIL: Required application class(es) missing from ALL classes*.dex!"
   exit 1
+fi
+
+if [ "$SIG_FAIL" -ne 0 ]; then
+  echo "FAIL: Signature verification failed!"
+  exit 4
 fi
 
 echo "PASS: All required classes present in dex."

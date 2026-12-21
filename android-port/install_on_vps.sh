@@ -89,6 +89,12 @@ else
 fi
 
 echo "[6/6] Building offline Android APK via Gradle (SLN-1/SLN-2 C++ cores untouched)..."
+BUILD_MODE="debug"
+for ARG in "$@"; do
+  if [ "$ARG" = "--release" ]; then
+    BUILD_MODE="release"
+  fi
+done
 if [ -f "$APP_DIR/settings.gradle" ] || [ -f "$APP_DIR/settings.gradle.kts" ]; then
   echo "Gradle settings file(s):"
   ls -1 "$APP_DIR"/settings.gradle* 2>/dev/null || true
@@ -100,12 +106,32 @@ if [ ! -f "$APP_DIR/app/src/main/java/com/piligrim/vpn/MainActivity.kt" ] || \
   exit 1
 fi
 cd "$APP_DIR"
-./gradlew :app:assembleDebug --offline --no-daemon < /dev/null
-
-BUILT_DEBUG_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
-echo "Done! APK output:"
-ls -lh "$BUILT_DEBUG_APK"
-
-if [ -f "$UI_DIR/android-port/verify_apk.sh" ]; then
-  bash "$UI_DIR/android-port/verify_apk.sh" "$BUILT_DEBUG_APK"
+if [ "$BUILD_MODE" = "release" ]; then
+  if [ ! -f "$UI_DIR/android-port/apply_release_signing.py" ]; then
+    echo "ERROR: apply_release_signing.py missing!"
+    exit 1
+  fi
+  if [ -f "$UI_DIR/android-port/proguard-rules.pro" ]; then
+    [ -f "$APP_DIR/app/proguard-rules.pro" ] && cp "$APP_DIR/app/proguard-rules.pro" "$APP_DIR/app/proguard-rules.pro.bak.$TS"
+    cp "$UI_DIR/android-port/proguard-rules.pro" "$APP_DIR/app/proguard-rules.pro"
+  fi
+  if [ -f "$UI_DIR/android-port/apply_r8_config.py" ]; then
+    python3 "$UI_DIR/android-port/apply_r8_config.py" "$APP_DIR"
+  fi
+  python3 "$UI_DIR/android-port/apply_release_signing.py" "$APP_DIR/app/build.gradle"
+  ./gradlew :app:assembleRelease --offline --no-daemon < /dev/null
+  BUILT_APK="$APP_DIR/app/build/outputs/apk/release/app-release.apk"
+  echo "Done! Release APK output:"
+  ls -lh "$BUILT_APK"
+  if [ -f "$UI_DIR/android-port/verify_apk.sh" ]; then
+    bash "$UI_DIR/android-port/verify_apk.sh" "$BUILT_APK" --require-release
+  fi
+else
+  ./gradlew :app:assembleDebug --offline --no-daemon < /dev/null
+  BUILT_DEBUG_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+  echo "Done! Debug APK output:"
+  ls -lh "$BUILT_DEBUG_APK"
+  if [ -f "$UI_DIR/android-port/verify_apk.sh" ]; then
+    bash "$UI_DIR/android-port/verify_apk.sh" "$BUILT_DEBUG_APK"
+  fi
 fi

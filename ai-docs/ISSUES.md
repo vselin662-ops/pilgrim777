@@ -47,6 +47,39 @@
 - Попытки: 1) проверен синтаксис и логика `android-port/verify_apk.sh` на синтетических multi-dex и empty-dex архивах (`PASS`/`FAIL` с кодами `0`/`1`, вывод: `evidence/step-F0-1-check.txt`).
 - Доказательство: `evidence/step-F0-1-plan.md`, `evidence/step-F0-1-check.txt`.
 - Вопрос оператору: после `git pull` на VPS выполнить проверку APK и прислать вывод — а) `bash android-port/verify_apk.sh /var/www/piligrim-dl/piligrim.apk` (быстрая проверка текущего APK); б) `bash android-port/publish_apk.sh /root/piligrim-app-v2` (пересборка с фиксом `onShowFileChooser` + проверка `dex`).
-- Решение: ожидает вывод команды с VPS.
+- Решение: подтверждено скриншотами VPS — все 5 классов (`MainActivity`, `Sln1VpnService`, `Sln1Core`, `Sln2Core`, `Sln3Core`) находятся в `classes3.dex` боевого APK (`evidence/step-F0-1-vps.txt`). Находка № 1 внешнего аудита — ложноположительная.
+- Статус: ЗАКРЫТ (2026-12-21, доказательство VPS)
+
+## ISSUE-006 · 2026-12-21 · ОТКРЫТ
+- Шаг: Ф0-1 (наблюдение при аудите VPS)
+- Тип: находка инфраструктуры / конфигурации сборки
+- Суть: (1) на VPS 149 ожидающих обновлений Ubuntu 22.04.5 LTS (64 security) и требуется перезагрузка системы (к `Ф1-7`); (2) в `/root/piligrim-app-v2/app/build.gradle` отсутствует `signingConfigs.release`, отсутствует `shrinkResources true` и продублирован блок `compileOptions` (к `Ф0-2` и `Ф0-3`).
+- Попытки: не применимо (зафиксировано попутно по п. 4.3 Директивы).
+- Доказательство: `evidence/step-F0-1-vps.txt`.
+- Вопрос оператору: не требуется (закрывается в шагах `Ф0-2`, `Ф0-3`, `Ф1-7`).
+- Решение: отслеживается в дорожной карте.
 - Статус: ОТКРЫТ
+
+## ISSUE-007 · 2026-12-21 · ОТКРЫТ
+- Шаг: Ф0-2
+- Тип: блокер приёмки (требуется выполнение на VPS)
+- Суть: генерация боевого `/root/.piligrim-keys/piligrim-release.jks` (вне репозитория), применение `apply_release_signing.py` и проверка подписи `apksigner verify` выполняются только на VPS; кроме того, для безопасного запуска `assembleRelease` нужно предварительно проверить существующий `/root/piligrim-app-v2/app/proguard-rules.pro` (шаг `Ф0-3`), так как `minifyEnabled true` уже включён в `app/build.gradle`.
+- Попытки: 1) локально проверены синтаксис, `.gitignore`, идемпотентность патчера и отказ `verify_apk.sh --require-release` при отсутствии `apksigner` (`evidence/step-F0-2-check.txt`).
+- Доказательство: `evidence/step-F0-2-check.txt`, `evidence/step-F0-2-backup-guide.md`.
+- Вопрос оператору: выполнить на VPS генерацию ключа, патч `app/build.gradle` и вывести содержимое `proguard-rules.pro` (без публикации release APK до `Ф0-3`) и прислать скрин вывода.
+- Решение: ожидает вывод с VPS.
+- Статус: ОТКРЫТ
+
+## ISSUE-008 · 2026-12-21 · ОТКРЫТ
+- Шаг: Ф0-3
+- Тип: блокер приёмки (требуется сборка и тест на VPS/устройстве)
+- Суть: на VPS подтверждены `keytool`, `openssl`, `build-tools/34.0.0/apksigner` и `dexdump`, но отсутствовали `proguard-rules.pro` и `android.enableR8.fullMode=true`. Для закрытия `Ф0-2` и `Ф0-3` требуется один прогон на VPS: `setup_release_keystore.sh` + `publish_apk.sh /root/piligrim-app-v2 --release` + установка и проверка запуска VPN (`Sln1/2/3Core`) и фото-загрузки.
+- Попытки: 1) проверена цепочка `apply_r8_config.py` + `apply_release_signing.py` и состав `proguard-rules.pro` (`evidence/step-F0-3-check.txt`).
+- Доказательство: `evidence/step-F0-3-check.txt`, `Screenshot_20261221-110803_bd219875.png`.
+- Вопрос оператору: запушить изменения, выполнить на VPS генерацию ключа + релизную сборку и прислать вывод `verify_apk.sh --require-release`.
+- Решение: ожидает вывод с VPS.
+- Статус: ОТКРЫТ
+
+
+
 

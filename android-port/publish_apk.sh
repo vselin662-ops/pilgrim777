@@ -10,15 +10,28 @@ if [ -f "$DL_APK" ] && [ ! -f /backups/piligrim_old_before_rebuild.apk ]; then
   cp "$DL_APK" /backups/piligrim_old_before_rebuild.apk
 fi
 
-bash "$SCRIPT_DIR/install_on_vps.sh" "$APP_DIR" --rebuild
-
-BUILT_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
-if [ ! -f "$BUILT_APK" ]; then
-  echo "ERROR: Built APK not found at $BUILT_APK"
-  exit 1
+BUILD_MODE="debug"
+if [ "${2:-}" = "--release" ]; then
+  BUILD_MODE="release"
 fi
 
-bash "$SCRIPT_DIR/verify_apk.sh" "$BUILT_APK"
+if [ "$BUILD_MODE" = "release" ]; then
+  bash "$SCRIPT_DIR/install_on_vps.sh" "$APP_DIR" --rebuild --release
+  BUILT_APK="$APP_DIR/app/build/outputs/apk/release/app-release.apk"
+  if [ ! -f "$BUILT_APK" ]; then
+    echo "ERROR: Built release APK not found at $BUILT_APK"
+    exit 1
+  fi
+  bash "$SCRIPT_DIR/verify_apk.sh" "$BUILT_APK" --require-release
+else
+  bash "$SCRIPT_DIR/install_on_vps.sh" "$APP_DIR" --rebuild
+  BUILT_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+  if [ ! -f "$BUILT_APK" ]; then
+    echo "ERROR: Built APK not found at $BUILT_APK"
+    exit 1
+  fi
+  bash "$SCRIPT_DIR/verify_apk.sh" "$BUILT_APK"
+fi
 
 mkdir -p /var/www/piligrim-dl
 cp "$BUILT_APK" "$DL_APK.tmp"

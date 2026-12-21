@@ -16,3 +16,30 @@
 - Коммит: фиксируется в ветке `ai/upgrade` (`git log -1`).
 - Риски: до получения фактического вывода `verify_apk.sh` с VPS нельзя считать наличие `MainActivity` и `Sln1VpnService` в боевом APK подтверждённым (`ISSUE-005`).
 
+## 2026-12-21 08:02 UTC · Шаг Ф0-1 (закрытие) · Подтверждение классов в classes3.dex
+- Статус: DONE
+- Что сделано: зафиксирован фактический вывод VPS из скриншотов оператора (`evidence/step-F0-1-vps.txt`); подтверждено, что `settings.gradle:5` содержит `include ':app'`, `app/build.gradle` настроен с `org.jetbrains.kotlin.android` и `minifyEnabled true`, а все 5 классов приложения (`MainActivity`, `Sln1VpnService`, `Sln1Core`, `Sln2Core`, `Sln3Core`) реально присутствуют в `classes3.dex` боевого APK; закрыт `ISSUE-005`.
+- Проверка: проверка всех `classes*.dex` в `/var/www/piligrim-dl/piligrim.apk` (вывод: `evidence/step-F0-1-vps.txt`) — `classes3.dex` (48944 bytes) содержит все 5 классов; присутствуют `libsln1.so`, `libsln2.so`, `libsln3.so` (arm64-v8a), `libsln3.so` (armeabi-v7a, x86_64), `libc++_shared.so`. Находка № 1 внешнего аудита опровергнута как ложноположительная (анализатор смотрел только `classes.dex`).
+- Артефакты: `ai-docs/evidence/step-F0-1-vps.txt`, `ai-docs/TASKS.md`, `ai-docs/ISSUES.md`, `ai-docs/reports/step-F0-1.md`
+- Коммит: фиксируется в ветке `ai/upgrade` (`git log -1`).
+- Риски: (1) текущий APK собран в `debug` без `signingConfigs.release` (закрывается в `Ф0-2`); (2) в `app/build.gradle` отсутствует `shrinkResources` и есть дубль блока `compileOptions` (закрывается в `Ф0-3`); (3) на VPS 149 обновлений (64 security) и требуется перезагрузка (переносится в `Ф1-7`).
+
+## 2026-12-21 08:05 UTC · Шаг Ф0-2 · Релизный keystore и подпись сборки (П-02)
+- Статус: BLOCKED
+- Что сделано: создан генератор внешнего релизного ключа `android-port/setup_release_keystore.sh` (RSA-4096 PKCS12, 9125 дней, каталог `/root/.piligrim-keys/` с правами `700`/`600`, без перезаписи существующего ключа и без вывода паролей); создан идемпотентный патчер `android-port/apply_release_signing.py` (подхватывает `/root/.piligrim-keys/keystore.properties` или env-переменные CI, включает V1/V2/V3 подпись, падает при отсутствии ключа в `assembleRelease`); добавлен флаг `--require-release` в `verify_apk.sh` и `--release` в `install_on_vps.sh`/`publish_apk.sh`; добавлены `*.jks`, `*.keystore`, `keystore.properties` в `.gitignore`; подготовлена инструкция офлайн-бэкапа (`evidence/step-F0-2-backup-guide.md`).
+- Проверка: `bash -n` для 4 скриптов (`OK`); `py_compile` для `apply_release_signing.py` (`OK`); `git check-ignore -v` подтвердил игнорирование `.jks`/`.keystore`/`keystore.properties`; тест патчера на копии `app/build.gradle` — 1 бэкап, повторный запуск идемпотентен; `verify_apk.sh --require-release` без `apksigner` возвращает `exit_code=4`. Вывод: `evidence/step-F0-2-check.txt`. Генерация боевого `piligrim-release.jks` и `apksigner verify` требуют запуска на VPS (`ISSUE-007`).
+- Артефакты: `android-port/setup_release_keystore.sh`, `android-port/apply_release_signing.py`, `android-port/verify_apk.sh`, `android-port/install_on_vps.sh`, `android-port/publish_apk.sh`, `.gitignore`, `ai-docs/evidence/step-F0-2-backup-guide.md`, `ai-docs/evidence/step-F0-2-check.txt`, `ai-docs/reports/step-F0-2.md`
+- Коммит: фиксируется в ветке `ai/upgrade` (`git log -1`).
+- Риски: до выполнения шага `Ф0-3` (проверка `proguard-rules.pro` и R8) запускать публикацию `assembleRelease` для пользователей рано — `minifyEnabled true` уже включён в `build.gradle` и может вырезать `@JavascriptInterface`/JNI-методы, если правил в текущем `proguard-rules.pro` недостаточно.
+
+## 2026-12-21 08:10 UTC · Шаг Ф0-3 · R8 full mode + ProGuard-правила для JNI (П-02)
+- Статус: BLOCKED
+- Что сделано: по скриншоту VPS подтверждено наличие `/usr/bin/keytool`, `/usr/bin/openssl`, `/opt/android-sdk/build-tools/34.0.0/apksigner` и `dexdump`, отсутствие `/root/.piligrim-keys`, отсутствие `/root/piligrim-app-v2/app/proguard-rules.pro` и пустой `gradle.properties`; создан `android-port/proguard-rules.pro` (сохраняет `MainActivity`, `Sln1VpnService`, `@JavascriptInterface`-мосты `Bridge`/`MessengerBridge`, JNI-классы `Sln1Core`/`Sln2Core`/`Sln3Core` и `native <methods>`, с включённым сжатием и обфускацией); создан идемпотентный патчер `android-port/apply_r8_config.py` (`shrinkResources true`, удаление дубля `compileOptions`, `android.enableR8.fullMode=true`); в `install_on_vps.sh` добавлены копирование `proguard-rules.pro` и вызов `apply_r8_config.py` в режиме `--release`.
+- Проверка: `bash -n` (`OK`); `py_compile` (`OK`); цепочка `apply_r8_config.py` (×2, идемпотентно) + `apply_release_signing.py` на точной копии VPS `app/build.gradle` → `compileOptions=1`, `shrinkResources=true`, `minifyEnabled=true`, `R8.fullMode=true`, баланс фигурных скобок соблюдён; проверка `proguard-rules.pro` → все нужные keep-правила на месте, запрещённых флагов отключения обфускации нет. Вывод: `evidence/step-F0-3-check.txt`. Боевая сборка `:app:assembleRelease` и тест JNI на телефоне не выполнены (`ISSUE-008`).
+- Артефакты: `android-port/proguard-rules.pro`, `android-port/apply_r8_config.py`, `android-port/install_on_vps.sh`, `ai-docs/evidence/step-F0-3-check.txt`, `ai-docs/reports/step-F0-3.md`
+- Коммит: фиксируется в ветке `ai/upgrade` (`git log -1`).
+- Риски: первый релизный APK имеет другую подпись (release вместо debug) — поверх старого debug-APK Android не обновит его без удаления старой версии (обязательно предупредить пользователей).
+
+
+
+

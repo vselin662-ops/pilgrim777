@@ -18,4 +18,6 @@ cpp20-core/build/
 .gradle/
 public/assets/aistudio/
 public/piligrim-ui-export.zip
-
+*.jks
+*.keystore
+keystore.properties
