@@ -243,7 +243,7 @@ export function EngineeringView({
             type="password"
             value={sln3Cred}
             onChange={(e) => setSln3Cred(e.target.value)}
-            placeholder="1:a4f2... (из /etc/sln3/peers.conf)"
+            placeholder="1:a4f2..."
             className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#06080E] border border-white/[0.1] text-xs font-mono text-[#F4EFE6] placeholder:text-[#5C6374] focus:outline-none focus:border-[#D6B87C]"
           />
         </div>

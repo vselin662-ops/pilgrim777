@@ -149,7 +149,7 @@ void test_full_protocol_roaming_and_decoy() {
   const uint64_t t0 = 1765910000ULL;
 
   // 1. Active-Probe Decoy detection (HTTP GET / TLS probe must fail SLN-3 check cleanly)
-  const std::string http_probe = "GET / HTTP/1.1\r\nHost: 37.18.102.64\r\n\r\n";
+  const std::string http_probe = "GET / HTTP/1.1\r\nHost: 203.0.113.10\r\n\r\n";
   const auto probe_res = router.handle_inbound(
       std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(http_probe.data()), http_probe.size()),
       "198.51.100.5:50000", t0);
@@ -239,8 +239,8 @@ void test_pc_downloader_and_server() {
   namespace fs = std::filesystem;
   assert(sln3::pc::init_sockets());
 
-  const auto u = sln3::pc::parse_http_url("http://37.18.102.64:80/dl/piligrim-web.tar");
-  assert(u.valid && u.host == "37.18.102.64" && u.port == 80 && u.path == "/dl/piligrim-web.tar");
+  const auto u = sln3::pc::parse_http_url("http://203.0.113.10:80/dl/piligrim-web.tar");
+  assert(u.valid && u.host == "203.0.113.10" && u.port == 80 && u.path == "/dl/piligrim-web.tar");
 
   const fs::path root("/tmp/piligrim_pc_test");
   std::error_code ec;

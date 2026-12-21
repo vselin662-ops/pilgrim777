@@ -4,7 +4,7 @@ set -euo pipefail
 # SLN-3 v3 (Chameleon-2026) VPS Deployer
 # Usage:
 #   Exit node (foreign VPS):  bash deploy_sln3_vps.sh --role exit [--udp-port 9443] [--split-port 8444] [--decoy-port 80]
-#   Bridge node (RF cloud):   bash deploy_sln3_vps.sh --role bridge --exit-host 37.18.102.64 --exit-port 9443 [--udp-port 9443]
+#   Bridge node (RF cloud):   bash deploy_sln3_vps.sh --role bridge --exit-host <EXIT_HOST> --exit-port 9443 [--udp-port 9443]
 
 ROLE="exit"
 UDP_PORT="9443"

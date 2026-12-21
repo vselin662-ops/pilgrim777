@@ -92,8 +92,7 @@ jobs:
         run: |
           if [ ! -f "$ANDROID_APP_DIR/app/build.gradle" ] && [ ! -f "$ANDROID_APP_DIR/app/build.gradle.kts" ]; then
             echo "ERROR: Android Gradle project not found at '$ANDROID_APP_DIR'."
-            echo "Currently /root/piligrim-app-v2 lives outside git (see ai-docs/ISSUES.md ISSUE-002)."
-            echo "Import it into the repo (or configure a self-hosted VPS runner) before cutting tag releases."
+            echo "Add the Gradle project directory (or set vars.ANDROID_APP_DIR) before running tag releases."
             exit 1
           fi
 

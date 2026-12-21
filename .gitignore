@@ -21,3 +21,5 @@ public/piligrim-ui-export.zip
 *.jks
 *.keystore
 keystore.properties
+ai-docs/
+PILIGRIM_REPORT.md

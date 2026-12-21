@@ -1,84 +1,132 @@
-# PILIGRIM & «НА ГРАНИ»
+# PILIGRIM
 
-**Дорогу осилит идущий.**
+Кроссплатформенный клиент защищённого туннеля (`SLN-3`, C++20), WebRTC-коммуникаций и мессенджера без обязательной привязки к номеру телефона.
 
-Единая цифровая экосистема для свободного доступа, живого общения и осмысленного контента — без лишнего шума, навязчивой рекламы и сложных настроек.
-
-> **PILIGRIM** защищает канал связи. **«НА ГРАНИ»** объединяет людей, звонки и прямые эфиры. **Ежедневное чтение** задаёт ритм и опору.
-
----
-
-## Что внутри
-
-| Направление | Что получает пользователь |
-| --- | --- |
-| **VPN-туннель PILIGRIM** | Подключение в одно нажатие, разделение трафика (российские банки и сервисы идут напрямую, зарубежные — через туннель), защита от утечек (Kill Switch). |
-| **Мессенджер «НА ГРАНИ»** | Личные и групповые чаты, голосовые сообщения, фото с автоматическим сжатием, файлы, стикеры и голосования общины. Вход по `@никнейму` и Crypto ID — **без обязательного номера телефона и SMS**. |
-| **Видеозвонки и гостевые комнаты** | Личные аудио- и видеозвонки, групповые видеовстречи (`?call=NGR-XXXX`). Гость подключается **прямо из браузера** Safari или Chrome — без установки и регистрации. |
-| **Прямые эфиры** | Трансляции с камеры/экрана (WebRTC), профессиональный вывод из OBS Studio (WHEP), внешние HLS-потоки (`.m3u8`), чат зрителей и запись эфира. |
-| **Синодальная Библия дня** | Стих дня на главном экране, краткое толкование и режим «Погружение в изучение» с историческим и смысловым контекстом. |
-| **Приватный поиск знакомых** | При поиске по телефонной книге на устройстве считается только `SHA-256` с солью (`NGR_CONTACT_V1:<digits>`). Открытые номера не сохраняются и не передаются. |
-
-**Тарифная модель:** один понятный план — **400 ₽ / мес**, без ограничения скорости, **до 3 личных устройств** одного владельца.  
-**Партнёрская программа:** `+7` бесплатных дней за каждого приглашённого друга; от 5 активных друзей — `10%`, от 50 — `15%`.
-
-*(Виртуальная карта «НА ГРАНИ» и AI-колонка временно находятся на паузе — интерфейс честно отражает их статус.)*
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Android](https://img.shields.io/badge/Android-VpnService%20%2F%20NDK-3DDC84?style=flat-square&logo=android&logoColor=white)
+![React](https://img.shields.io/badge/React-Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
 
 ---
 
-## Инженерная архитектура
+## Решаемая задача
 
-Проект собран из чётких, независимых слоёв:
+В сетях с агрессивной фильтрацией, потерей UDP и жёсткими ограничениями на SMS-авторизацию типовые связки VPN + мессенджер ломаются в трёх точках: сигнатуры рукопожатий детектируются на первом пакете, смена сети Wi-Fi ↔ LTE рвёт сессию, а регистрация требует передачи номера телефона.
 
-- **`src/`** — клиентский интерфейс **React + Vite + TypeScript + Tailwind CSS** (единая база для Web, PWA и Android WebView).
-- **`android-port/`** — нативная оболочка Android (`MainActivity.kt`, `Sln1VpnService.kt`, `Sln3Core.kt`), релизная подпись, R8 full mode, многодексовый верификатор APK (`verify_apk.sh`), зеркало Maven (`maven-mirror.gradle`) и Python-релей (`server_messenger.py`).
-- **`sln3-core/`** — транспортное ядро **SLN-3 (C++20)** с поддержкой Android NDK (`libsln3.so`), серверных режимов exit/bridge и модульных тестов.
-- **`cpp20-core/`** — автономное ядро релея на чистом **C++20** без внешних зависимостей (хеширование контактов SHA-256, очереди сообщений, JNI/C ABI, unit-тесты).
-- **`.github/workflows/`** — автоматизация CI/CD (`android-release.yml`): проверка TypeScript, сборка фронтенда, синтаксис скриптов, контроль отсутствия секретов в git и тесты C++.
-- **`ai-docs/`** — дорожная карта модернизации, журнал решений, реестр рисков и подтверждения каждого шага.
+PILIGRIM закрывает это одной кодовой базой:
+
+- **Транспорт без открытой сигнатуры (`SLN-3`)** — рукопожатие и пакеты данных не содержат ASCII-маркеров протокола; неподтверждённые активные пробы (HTTP/TLS) отклоняются без ответа.
+- **Переживание смены сети и блокировок UDP** — роуминг IP (Wi-Fi ↔ LTE) на лету с защитой от replay, резервные режимы `UDP` / `Split-16K TCP` / `TURN-relay`.
+- **Единое приложение для связи** — мессенджер, аудио/видеозвонки WebRTC, гостевые комнаты в браузере (`?call=NGR-XXXX`) и эфиры (WebRTC / WHEP / HLS) с входом по `@handle` и Crypto ID.
+- **Слепое сопоставление контактов** — на клиенте считается `SHA-256("NGR_CONTACT_V1:<digits>")`; исходные номера телефонной книги не передаются и не сохраняются на релее.
 
 ---
 
-## Быстрый старт для разработчиков
+## Архитектура
 
-### Веб-интерфейс (Web / WebView)
-
-```bash
-npm ci
-npm run lint    # проверка типов TypeScript
-npm run build   # production-сборка в dist/
-npm run dev     # локальный запуск на порту 3000
+```text
++-------------------------------------------------------------------+
+|  Client UI (src/) — React + Vite + TypeScript                     |
+|  Web / PWA / Android WebView (unified interface)                  |
++-------------------------------+-----------------------------------+
+                                | JS <-> Kotlin bridge
++-------------------------------v-----------------------------------+
+|  Android Host (android-port/)                                     |
+|  MainActivity.kt · Sln1VpnService.kt · Sln3Core.kt (R8 full mode) |
+|  Split routing (app exceptions) · Kill Switch                     |
++-------------------------------+-----------------------------------+
+                                | JNI / C ABI
++-------------------------------v-----------------------------------+
+|  Transport Core (sln3-core/, C++20)                               |
+|  Zero-signature wire framing · Replay filter · Wi-Fi/LTE roaming  |
+|  Modes: UDP | Split-16K TCP | TURN-wrapped relay | Exit / Bridge  |
++-------------------------------+-----------------------------------+
+                                |
++-------------------------------v-----------------------------------+
+|  Messaging & Signaling                                            |
+|  cpp20-core/ (standalone C++20 relay, SHA-256 matcher, C ABI)     |
+|  android-port/server_messenger.py (HTTP/JSON relay reference)     |
++-------------------------------------------------------------------+
 ```
 
-### Локальная проверка CI
+---
+
+## Структура репозитория
+
+| Путь | Назначение |
+| --- | --- |
+| `src/` | Веб/PWA/WebView интерфейс (VPN-контроллер, мессенджер, WebRTC, эфиры). |
+| `android-port/` | Нативный слой Android (`VpnService`, JNI-обвязка, R8/ProGuard-правила, верификатор APK, скрипты сборки). |
+| `sln3-core/` | Транспортное ядро SLN-3 на C++20 (клиент, сервер `exit`/`bridge`, NDK-сборка `libsln3.so`, unit-тесты). |
+| `cpp20-core/` | Автономный релей на чистом C++20 без внешних зависимостей (хеширование контактов, очереди сообщений, JNI/C ABI, тесты). |
+| `.github/workflows/` | CI-пайплайн (`android-release.yml`): проверка типов, сборка фронта, синтаксис скриптов, контроль секретов в git, C++ тесты. |
+
+---
+
+## Статус компонентов
+
+| Область | Реализовано в коде | Ограничения / в работе |
+| --- | --- | --- |
+| Транспорт `SLN-3` (C++20) | Рукопожатие, роуминг Wi-Fi↔LTE, anti-replay, `TURN`-инкапсуляция, non-blocking TCP `connect()` в Split-16K, модульные тесты. | Независимый криптоаудит, fuzzing парсера и интеграция `liboqs` (`ML-KEM`) по умолчанию. |
+| Android Release | Подпись внешним keystore вне git, R8 full mode, `shrinkResources`, multi-dex верификация (`verify_apk.sh`). | Gradle-проект вынесен отдельно; полная облачная tag-сборка требует его импорта или `vars.ANDROID_APP_DIR`. |
+| Сетевая безопасность | Контроль отсутствия `.jks` / `.keystore` / `.env` в CI, split-tunneling, Kill Switch, слепой поиск контактов (`SHA-256`). | Полный переход клиент↔релей на TLS 1.3 + SPKI pinning и удаление cleartext-фолбеков. |
+| Мессенджер и звонки | Личные/групповые чаты, файлы, голосования, WebRTC-звонки, браузерный вход по `?call=NGR-XXXX`, WHEP/HLS эфиры. | Сквозное шифрование сообщений (E2EE) и единый production-релей (сведение `server_messenger.py` и `cpp20-core/`). |
+
+---
+
+## Сборка и проверка
+
+### Веб-клиент
+
+```bash
+npm install
+npm run lint     # tsc --noEmit
+npm run build    # production-сборка в dist/
+npm run dev      # локальный dev-сервер (:3000)
+```
+
+### Транспортное ядро `sln3-core` (C++20)
+
+Зависимости: `cmake`, `g++` (C++20), `libssl-dev`.
+
+```bash
+cmake -S sln3-core -B /tmp/sln3-build -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/sln3-build --parallel
+ctest --test-dir /tmp/sln3-build --output-on-failure
+```
+
+### Автономный релей `cpp20-core` (C++20, zero external deps)
+
+```bash
+cmake -S cpp20-core -B /tmp/cpp20-build -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/cpp20-build --parallel
+ctest --test-dir /tmp/cpp20-build --output-on-failure
+```
+
+### Локальный прогон проверок CI
 
 ```bash
 bash android-port/check_ci_local.sh
 ```
 
-### Сборка C++20 релея (`cpp20-core`)
+### Подпись Android Release APK
 
-```bash
-cmake -S cpp20-core -B cpp20-core/build -DCMAKE_BUILD_TYPE=Release
-cmake --build cpp20-core/build --parallel
-ctest --test-dir cpp20-core/build --output-on-failure
-```
-
-### Сборка и публикация подписанного Android Release APK (VPS)
-
-```bash
-bash android-port/publish_apk.sh /root/piligrim-app-v2 --release
-```
-
-Сборка автоматически применяет R8 full mode, ProGuard-правила для JNI/WebView, внешнюю релизную подпись (хранится вне репозитория в `/root/.piligrim-keys/`), зеркало Google Maven Central и полную проверку APK.
+Секреты подписи никогда не хранятся в репозитории. В CI передаются через GitHub Secrets (`PILIGRIM_KEYSTORE_B64`, `PILIGRIM_KEYSTORE_PASSWORD`, `PILIGRIM_KEY_ALIAS`, `PILIGRIM_KEY_PASSWORD`), локально — через переменные окружения `PILIGRIM_KEYSTORE_PROPS` / `PILIGRIM_KEYSTORE_PATH`.
 
 ---
 
-## Безопасность и статус развития
+## Конфигурация
 
-- Релизные ключи (`.jks`, `.keystore`, `keystore.properties`) и секреты (`.env`) **строго исключены из git**.
-- Актуальный прогресс по дорожной карте безопасности (TLS 1.3, отказ от cleartext-эндпоинтов, усиление WebView, криптоаудит, E2E-протокол мессенджера) ведётся открыто внутри команды в [`ai-docs/TASKS.md`](ai-docs/TASKS.md) и [`ai-docs/JOURNAL.md`](ai-docs/JOURNAL.md).
+Шаблон переменных окружения — [`.env.example`](.env.example).
+
+| Переменная | Назначение |
+| --- | --- |
+| `RELAY_UPSTREAM_URL` | URL внешнего HTTPS-релея мессенджера (при отсутствии Express-сервер поднимает локальный `/relay`). |
+| `TURN_URLS` / `TURN_USER` / `TURN_PASS` | TURN-сервер для WebRTC-звонков между NAT/LTE. |
 
 ---
 
-**Поддержка и связь:** Telegram [`@Selin777ru`](https://t.me/Selin777ru) · `vselin662@gmail.com`
+## Политика безопасности
+
+- Файлы ключей (`*.jks`, `*.keystore`, `keystore.properties`) и секреты окружения (`.env*`) исключены через `.gitignore` и проверяются шагом CI на каждый `push` / `pull_request`.
+- Отчёты об уязвимостях и предложения по аудиту направлять напрямую: `vselin662@gmail.com` или Telegram [`@Selin777ru`](https://t.me/Selin777ru).

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import doveOliveImg from '../assets/images/dove_gold_dust_olive_1795369446549.webp';
+import doveOliveImg from '../assets/images/dove_gold_dust_olive_rgba.webp';
 
 interface DoveFlightProps {
   burstId: number;
@@ -320,7 +320,7 @@ export function DoveFlight({ burstId }: DoveFlightProps) {
                 times: [0, 0.12, 0.45, 0.78, 1],
                 ease: [0.18, 0.9, 0.32, 1],
               }}
-              className="absolute w-72 h-72 sm:w-80 sm:h-80 mix-blend-screen will-change-transform"
+              className="absolute w-72 h-72 sm:w-80 sm:h-80 will-change-transform"
             >
               <img
                 src={doveOliveImg}
@@ -328,7 +328,7 @@ export function DoveFlight({ burstId }: DoveFlightProps) {
                 referrerPolicy="no-referrer"
                 decoding="async"
                 onError={() => setImgReady(false)}
-                className="w-full h-full object-contain brightness-110 contrast-110 drop-shadow-[0_0_24px_rgba(255,244,214,0.82)] [mask-image:radial-gradient(circle,black_58%,transparent_90%)] [-webkit-mask-image:radial-gradient(circle,black_58%,transparent_90%)]"
+                className="w-full h-full object-contain"
               />
             </motion.div>
           )}

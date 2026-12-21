@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
   }
 
   if (cfg.cred.empty()) {
-    std::cerr << "Usage: sln3_client --server 37.18.102.64 --cred \"<id>:<64hex>\" "
+    std::cerr << "Usage: sln3_client --server <host> --cred \"<id>:<64hex>\" "
                  "[--mode auto|sln3_udp|sln3_split|sln3_turn]\n";
     sln3::pc::cleanup_sockets();
     return 1;

@@ -26,7 +26,7 @@ void print_usage() {
       << "  --download-url <url>     Download a specific file (e.g. .exe / .tar) to --out\n"
       << "  --out <path>             Output file path for --download-url\n"
       << "  --sha256 <hex>           Expected SHA-256 digest for --download-url\n"
-      << "  --server <host>          Piligrim server host/IP (default: 37.18.102.64)\n"
+      << "  --server <host>          Server host or IP\n"
       << "  --cred <id:64hex>        Save SLN-3 credential and connect\n"
       << "  --invite <code>          Claim 6-digit invite code from relay and save key\n"
       << "  --mode <auto|sln3_udp|sln3_split|sln3_turn>\n"

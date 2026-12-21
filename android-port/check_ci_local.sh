@@ -23,7 +23,7 @@ if [ -d node_modules ]; then
   npm run lint
   npm run build
 else
-  echo "  SKIP: node_modules not installed (run npm ci first in CI)"
+  echo "  SKIP: node_modules not installed (run npm install first)"
 fi
 
 echo "[4/4] Building & testing sln3-core (if cmake/g++ present)..."
