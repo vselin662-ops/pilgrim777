@@ -361,6 +361,7 @@ class MainActivity : Activity() {
             .putString(KEY_SERVER_IP, ip)
         if (isSln3HexCred(cred)) {
             editor.putString(KEY_PSK_SLN3, cred)
+            editor.putString(KEY_PSK_SLN2, cred)
         } else {
             editor.putString(KEY_PSK_SLN1, cred)
             editor.putString(KEY_PSK_SLN2, cred)
