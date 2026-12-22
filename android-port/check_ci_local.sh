@@ -23,16 +23,19 @@ if [ -d node_modules ]; then
   npm run lint
   npm run build
 else
-  echo "  SKIP: node_modules not installed (run npm install first)"
+  echo "  SKIP: node_modules not installed (run bun install --frozen-lockfile or npm install first)"
 fi
 
-echo "[4/4] Building & testing sln3-core (if cmake/g++ present)..."
+echo "[4/4] Building & testing sln3-core and cpp20-core (if cmake/g++ present)..."
 if command -v cmake >/dev/null 2>&1 && command -v g++ >/dev/null 2>&1; then
   TMP_BUILD="$(mktemp -d)"
   trap 'rm -rf "$TMP_BUILD"' EXIT
-  cmake -S "$ROOT_DIR/sln3-core" -B "$TMP_BUILD" -DCMAKE_BUILD_TYPE=Release
-  cmake --build "$TMP_BUILD" -j"$(nproc)"
-  ctest --test-dir "$TMP_BUILD" --output-on-failure
+  cmake -S "$ROOT_DIR/sln3-core" -B "$TMP_BUILD/sln3" -DCMAKE_BUILD_TYPE=Release
+  cmake --build "$TMP_BUILD/sln3" -j"$(nproc)"
+  ctest --test-dir "$TMP_BUILD/sln3" --output-on-failure
+  cmake -S "$ROOT_DIR/cpp20-core" -B "$TMP_BUILD/cpp20" -DCMAKE_BUILD_TYPE=Release
+  cmake --build "$TMP_BUILD/cpp20" -j"$(nproc)"
+  ctest --test-dir "$TMP_BUILD/cpp20" --output-on-failure
 else
   echo "  SKIP: cmake/g++ not installed in this environment"
 fi

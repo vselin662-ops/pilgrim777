@@ -34,8 +34,11 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Install web dependencies
-        run: npm install --no-audit --no-fund
+        run: bun install --frozen-lockfile
 
       - name: TypeScript typecheck
         run: npm run lint
@@ -52,22 +55,25 @@ jobs:
             [ -f "$f" ] && python3 -B -m py_compile "$f"
           done
 
-      - name: Verify no keystore or secret files tracked in git
+      - name: Verify no secrets or internal reports tracked in git
         run: |
-          FOUND="$(git ls-files '*.jks' '*.keystore' 'keystore.properties' '.env' || true)"
+          FOUND="$(git ls-files | grep -E '^(ai-docs/|PILIGRIM_REPORT\.md|public/assets/aistudio/)|\.jks$|\.keystore$|keystore\.properties$|^\.env($|\.)' | grep -vE '^\.env\.example$' || true)"
           if [ -n "$FOUND" ]; then
-            echo "ERROR: Forbidden secret/keystore files tracked in git:"
+            echo "ERROR: Forbidden secret/keystore/internal files tracked in git:"
             echo "$FOUND"
             exit 1
           fi
 
-      - name: Configure, build & test sln3-core (C++20)
+      - name: Configure, build & test sln3-core and cpp20-core (C++20)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake g++ libssl-dev
           cmake -S sln3-core -B /tmp/sln3-build -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/sln3-build -j"$(nproc)"
           ctest --test-dir /tmp/sln3-build --output-on-failure
+          cmake -S cpp20-core -B /tmp/cpp20-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/cpp20-build -j"$(nproc)"
+          ctest --test-dir /tmp/cpp20-build --output-on-failure
 
       - name: Upload built web bundle
         uses: actions/upload-artifact@v4
