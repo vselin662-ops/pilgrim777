@@ -6,10 +6,13 @@ import type {
   FilmProject,
   FilmShot,
   FilmStepId,
+  ResolutionTarget,
   ShotPlan,
+  ShotProductionMode,
   ShotStatus,
   StudioMode,
   TransitionStyle,
+  VoiceActorId,
 } from '../types/filmStudio';
 
 export interface StudioStepMeta {
@@ -140,10 +143,27 @@ export const TRANSITION_STYLE_LABELS: Record<TransitionStyle, { ru: string; en: 
   gentle: { ru: 'Медленное дыхание', en: 'Slow drift' },
 };
 
+export const SHOT_MODE_LABELS: Record<ShotProductionMode, { ru: string; en: string }> = {
+  omni: { ru: 'Omni-таймкод (Seedance 2.6)', en: 'Omni Ref (Seedance 2.6)' },
+  keyframes: { ru: 'Ключи (Кадр 1 → 2)', en: 'Keyframes (Start → End)' },
+  'video-edit': { ru: 'Правка фрагмента (4–30с)', en: 'Video Edit (4–30s)' },
+  'video-extend': { ru: 'Продление сцены', en: 'Video Extend' },
+};
+
+export const VOICE_ACTOR_OPTIONS: Array<{ id: VoiceActorId; ru: string; en: string }> = [
+  { id: 'Charon', ru: 'Харон — глубокий баритон', en: 'Charon — deep grounded baritone' },
+  { id: 'Kore', ru: 'Кора — тёплое драматическое меццо', en: 'Kore — warm dramatic mezzo' },
+  { id: 'Fenrir', ru: 'Фенрир — напряжённый низкий', en: 'Fenrir — intense low timbre' },
+  { id: 'Puck', ru: 'Пак — живой, лёгкий', en: 'Puck — bright natural voice' },
+  { id: 'Zephyr', ru: 'Зефир — мягкий доверительный', en: 'Zephyr — calm intimate voice' },
+];
+
+export const RESOLUTION_OPTIONS: ResolutionTarget[] = ['720p', '1080p', '4K'];
+
 export const SHOT_STATUS_LABELS: Record<ShotStatus, { ru: string; en: string }> = {
   idea: { ru: 'Задумка', en: 'Idea' },
   keyframe: { ru: 'Фото готовы', en: 'Frames ready' },
-  video: { ru: 'Переход готов', en: 'Motion ready' },
+  video: { ru: 'Видео готово', en: 'Motion ready' },
   audio: { ru: 'Озвучено', en: 'Voiced' },
   timeline: { ru: 'В монтаже', en: 'In cut' },
 };
@@ -403,14 +423,19 @@ export function generateShotsForScene(
       durationSec: 5,
       plan: 'wide',
       cameraMove: 'dolly-in',
+      shotMode: 'omni',
+      recommendedModel: 'Seedance 2.6',
       visualPrompt: baseText
         ? `${baseText}`
         : isEn
           ? 'Wide view establishing the place, light, and mood.'
           : 'Общий вид: знакомимся с местом, светом и настроением сцены.',
+      omniTimecode: isEn
+        ? `00:00-00:02 [Ref:Set] Wide establishing frame, natural lighting · 00:02-00:05 Gentle dolly-in`
+        : `00:00–00:02 @Локация общий план, физический свет · 00:02–00:05 плавный наезд камеры`,
       dialogue: '',
       speakerId: hero?.id ?? '',
-      audioNote: isEn ? 'Room tone / ambience' : 'Звук пространства и ветра',
+      audioNote: isEn ? 'Continuous Room Tone (Mirelo SFX)' : 'Единый фон места / Room Tone (Mirelo SFX)',
       status: 'idea',
     },
     {
@@ -421,12 +446,13 @@ export function generateShotsForScene(
       durationSec: 5,
       plan: 'medium',
       cameraMove: 'tracking',
+      recommendedModel: 'Luma Ray 3.2',
       visualPrompt: isEn
         ? `${hero?.name || 'Hero'} enters the frame and moves purposefully through the scene.`
         : `${hero?.name || 'Герой'} появляется в кадре и начинает главное действие сцены.`,
       dialogue: '',
       speakerId: hero?.id ?? '',
-      audioNote: isEn ? 'Footsteps & movement' : 'Шаги и живой звук движения',
+      audioNote: isEn ? 'Frame-accurate Foley (HunyuanVideo-Foley)' : 'Кадр-в-кадр Foley движения (HunyuanVideo-Foley)',
       status: 'idea',
     },
     {
@@ -437,12 +463,13 @@ export function generateShotsForScene(
       durationSec: 4,
       plan: 'close',
       cameraMove: 'static',
+      recommendedModel: 'Muse Video 2 (muted)',
       visualPrompt: isEn
         ? `Close-up on ${hero?.name || 'the hero'} reacting — subtle emotion in eyes and breathing.`
         : `Крупный план лица: ${hero?.name || 'герой'} реагирует на происходящее.`,
       dialogue: '',
       speakerId: hero?.id ?? '',
-      audioNote: isEn ? 'Soft voice / quiet breath' : 'Тихий голос или дыхание',
+      audioNote: isEn ? 'Muted video + ElevenLabs v3/v4 + Sync Labs' : 'Видео без звука + голос ElevenLabs v3/v4 + Sync Labs',
       status: 'idea',
     },
     {
@@ -453,12 +480,13 @@ export function generateShotsForScene(
       durationSec: 4,
       plan: 'detail',
       cameraMove: 'pan',
+      recommendedModel: 'Google Veo 3.1',
       visualPrompt: isEn
         ? 'Meaningful detail that leads the eye naturally into the next scene.'
         : 'Выразительная деталь, которая плавно переводит зрителя в следующую сцену.',
       dialogue: '',
       speakerId: '',
-      audioNote: isEn ? 'Music bridge' : 'Музыкальная связка',
+      audioNote: isEn ? 'Shared reverb bridge (DaVinci Fairlight)' : 'Звуковой переход и общий объём (DaVinci Fairlight)',
       status: 'idea',
     },
   ];
@@ -622,6 +650,7 @@ export function createProjectSkeleton(
     targetMinutes: isShort ? 0 : 90,
     targetSeconds: isShort ? 30 : 90 * 60,
     aspectRatio: isShort ? '16:9' : '2.39:1',
+    resolution: '4K',
     visualStyle: isEn
       ? 'Realistic cinema look, warm highlights, calm shadows'
       : 'Настоящее кино, живой свет, благородные тени',
@@ -638,6 +667,7 @@ export function createProjectSkeleton(
         appearance: '',
         costume: '',
         voiceProfile: isEn ? 'Warm, calm voice' : 'Спокойный, живой голос',
+        voiceActor: 'Charon',
         notes: '',
       },
     ],
@@ -667,11 +697,12 @@ export function createProjectSkeleton(
   baseProject.soundCues = [
     {
       id: makeId('snd'),
-      title: isEn ? 'Opening Theme' : 'Главная музыкальная тема',
-      type: 'music',
+      title: isEn ? 'Room Tone & Acoustic Space' : 'Тон комнаты и пространство (Atmos)',
+      type: 'ambience',
       sceneId: firstScene?.id ?? '',
-      mood: isShort ? (isEn ? 'Rising tension' : 'Нарастающий ритм') : isEn ? 'Quiet piano & strings' : 'Фортепиано и струнные',
-      note: '',
+      tool: 'Mirelo SFX + DaVinci Fairlight',
+      mood: isShort ? (isEn ? 'Tight night air' : 'Живой воздух и тишина перед бурей') : isEn ? 'Natural room atmosphere' : 'Живое пространство и мягкий ветер',
+      note: isEn ? 'Continuous 48kHz base layer across all cuts.' : 'Непрерывная дорожка 48 kHz поверх всех склеек.',
     },
   ];
   return baseProject;
@@ -681,6 +712,10 @@ export function getAspectClass(ratio: FilmAspectRatio): string {
   switch (ratio) {
     case '2.39:1':
       return 'aspect-[239/100]';
+    case '21:9':
+      return 'aspect-[21/9]';
+    case '4:3':
+      return 'aspect-[4/3] max-h-[320px] mx-auto';
     case '9:16':
       return 'aspect-[9/16] max-h-[340px] mx-auto';
     case '1:1':
@@ -710,11 +745,23 @@ export function buildFilmBibleText(project: FilmProject, lang: AppLanguage): str
   if (project.visualStyle) lines.push(`${isEn ? 'Style' : 'Стиль'}: ${project.visualStyle}`);
 
   if (project.characters.length) {
-    lines.push(`\n=== ${isEn ? 'CHARACTERS' : 'ГЕРОИ И АВАТАРЫ'} ===`);
+    lines.push(`\n=== ${isEn ? 'CHARACTER LOCKS (Nano Banana Pro)' : 'ГЕРОИ И ФИКСАЦИЯ ОБРАЗА (Nano Banana Pro)'} ===`);
     project.characters.forEach((c) => {
-      lines.push(`- ${c.name} (${c.role}${c.avatarDataUrl ? ' · фото загружено' : ''})`);
-      if (c.appearance) lines.push(`  ${c.appearance}`);
-      if (c.voiceProfile) lines.push(`  ${isEn ? 'Voice' : 'Голос'}: ${c.voiceProfile}`);
+      const agePart = c.age ? `, ${c.age}` : '';
+      lines.push(`- ${c.name}${agePart} (${c.role}${c.avatarDataUrl ? ' · фото загружено' : ''})`);
+      if (c.appearance) lines.push(`  ${isEn ? 'Look' : 'Внешность'}: ${c.appearance}`);
+      if (c.costume) lines.push(`  ${isEn ? 'Wardrobe' : 'Костюм'}: ${c.costume}`);
+      if (c.voiceProfile) lines.push(`  ${isEn ? 'Voice (DX)' : 'Голос (DX)'}: ${c.voiceProfile}`);
+    });
+  }
+
+  if (project.locations.length) {
+    lines.push(`\n=== ${isEn ? 'LOCATIONS & LIGHTING' : 'ЛОКАЦИИ И СВЕТ'} ===`);
+    project.locations.forEach((l) => {
+      lines.push(`- ${l.name} (${l.era})`);
+      if (l.lighting) lines.push(`  ${isEn ? 'Light' : 'Свет'}: ${l.lighting}`);
+      if (l.palette) lines.push(`  ${isEn ? 'Palette' : 'Палитра'}: ${l.palette}`);
+      if (l.description) lines.push(`  ${l.description}`);
     });
   }
 
@@ -728,10 +775,11 @@ export function buildFilmBibleText(project: FilmProject, lang: AppLanguage): str
     });
   });
 
-  lines.push(`\n=== ${isEn ? 'SHOTS & FRAME-TO-FRAME' : 'РАСКАДРОВКА И ПЕРЕХОДЫ'} ===`);
+  lines.push(`\n=== ${isEn ? 'SHOTS & MODEL ROUTING' : 'РАСКАДРОВКА И РОУТИНГ МОДЕЛЕЙ'} ===`);
   project.shots.forEach((sh, i) => {
+    const modelTag = sh.recommendedModel ? ` · ${sh.recommendedModel}` : '';
     lines.push(
-      `${String(i + 1).padStart(3, '0')}. ${sh.title} (${sh.durationSec}s · ${sh.plan} · ${sh.cameraMove})`
+      `${String(i + 1).padStart(3, '0')}. ${sh.title} (${sh.durationSec}s · ${sh.plan} · ${sh.cameraMove}${modelTag})`
     );
     if (sh.startFrameUrl || sh.endFrameUrl) {
       lines.push(
@@ -740,9 +788,19 @@ export function buildFilmBibleText(project: FilmProject, lang: AppLanguage): str
         }]`
       );
     }
-    if (sh.visualPrompt) lines.push(`     ${sh.visualPrompt}`);
-    if (sh.dialogue) lines.push(`     «${sh.dialogue}»`);
+    if (sh.visualPrompt) lines.push(`     Visual: ${sh.visualPrompt}`);
+    if (sh.dialogue) lines.push(`     DX: «${sh.dialogue}»`);
+    if (sh.audioNote) lines.push(`     Audio: ${sh.audioNote}`);
   });
+
+  if (project.soundCues.length) {
+    lines.push(`\n=== ${isEn ? '4-STEM CINEMA SOUND (48 kHz / 24-bit)' : 'КИНОЗВУК 48 kHz / 24-bit (4 ДОРОЖКИ)'} ===`);
+    project.soundCues.forEach((cue) => {
+      const toolTag = cue.tool ? ` · ${cue.tool}` : '';
+      lines.push(`- [${cue.type.toUpperCase()}${toolTag}] ${cue.title}${cue.mood ? ` — ${cue.mood}` : ''}`);
+      if (cue.note) lines.push(`  ${cue.note}`);
+    });
+  }
 
   return lines.join('\n');
 }

@@ -132,8 +132,16 @@ export function StepCoachPanel({ stepId, lang, onCellAction }: StepCoachPanelPro
                     {cell.detail}
                   </p>
 
-                  {(cell.example || cell.warning) && (
+                  {(cell.example || cell.warning || cell.proTool) && (
                     <div className="space-y-1.5 text-xs leading-relaxed">
+                      {cell.proTool && (
+                        <div>
+                          <span className="font-semibold text-[#C8B99B]">
+                            {isEn ? 'Pro stack: ' : 'Связка 2026: '}
+                          </span>
+                          <span className="text-[#E8DFCE] font-mono text-[11px]">{cell.proTool}</span>
+                        </div>
+                      )}
                       {cell.example && (
                         <div>
                           <span className="font-semibold text-[#E7CFA2]">

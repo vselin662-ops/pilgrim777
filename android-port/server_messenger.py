@@ -133,6 +133,51 @@ def sweep_expired_media():
         pass
 
 
+INDEX_HTML = """<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PILIGRIM — Сервер активен (TLS 1.3)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { background: #080d1a; color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 24px; padding: 36px 28px; max-width: 480px; width: 100%; text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7); }
+    .badge { display: inline-flex; align-items: center; gap: 8px; background: rgba(16, 185, 129, 0.12); color: #34d399; font-size: 13px; font-weight: 700; padding: 6px 16px; border-radius: 9999px; margin-bottom: 20px; border: 1px solid rgba(16, 185, 129, 0.25); }
+    .dot { width: 8px; height: 8px; background: #10b981; border-radius: 50%; box-shadow: 0 0 10px #10b981; }
+    h1 { margin: 0 0 10px; font-size: 26px; font-weight: 900; letter-spacing: -0.5px; background: linear-gradient(135deg, #fbbf24, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    p { color: #9ca3af; font-size: 14px; line-height: 1.6; margin: 0 0 24px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; text-align: left; }
+    .stat { background: #1f2937; padding: 12px 14px; border-radius: 14px; border: 1px solid #374151; }
+    .stat-label { font-size: 11px; color: #9ca3af; text-transform: uppercase; font-weight: 700; margin-bottom: 4px; }
+    .stat-val { font-size: 13px; color: #f9fafb; font-weight: 600; }
+    .btn { display: inline-block; width: 100%; background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; text-decoration: none; font-weight: 800; font-size: 15px; padding: 14px; border-radius: 14px; transition: transform 0.15s ease; }
+    .btn:active { transform: scale(0.98); }
+    .sub { font-size: 12px; color: #6b7280; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge"><span class="dot"></span> TLS 1.3 ЗАЩИЩЕНО • ОНЛАЙН</div>
+    <h1>PILIGRIM RELAY</h1>
+    <p>Защищённый HTTPS/WSS шлюз экосистемы: PILGRIM VPN, НА ГРАНИ Мессенджер, Звонки и Стримы работают штатно.</p>
+    <div class="grid">
+      <div class="stat"><div class="stat-label">Протокол</div><div class="stat-val">TLS 1.3 HTTPS</div></div>
+      <div class="stat"><div class="stat-label">Домен</div><div class="stat-val">selin777ru.duckdns.org</div></div>
+      <div class="stat"><div class="stat-label">Релей мессенджера</div><div class="stat-val" style="color:#34d399">200 OK (Активен)</div></div>
+      <div class="stat"><div class="stat-label">Шифрование</div><div class="stat-val">E2E Curve25519</div></div>
+    </div>
+    <a href="/health" class="btn">Проверить статус (/health)</a>
+    <div class="sub">Piligrim Ecosystem • v2.6 Core • 37.18.102.64</div>
+  </div>
+</body>
+</html>
+"""
+
+async def index_page(req):
+    return web.Response(text=INDEX_HTML, content_type="text/html")
+
+
 async def health(req):
     return web.json_response({"ok": True, "service": "piligrim-messenger-relay"})
 
@@ -591,6 +636,7 @@ async def support_chat(req):
 
 
 app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares=[cors_middleware])
+app.router.add_get("/", index_page)
 app.router.add_get("/health", health)
 app.router.add_get("/ice", ice_config)
 app.router.add_post("/send", send_msg)

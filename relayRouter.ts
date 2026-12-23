@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 
-const DEFAULT_UPSTREAM = 'http://37.18.102.64:8095';
+const DEFAULT_UPSTREAM = 'https://selin777ru.duckdns.org';
 const MAX_BLOB_LEN = 262_144;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const MAX_QUEUE_PER_UID = 500;

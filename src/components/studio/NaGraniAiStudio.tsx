@@ -6,6 +6,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  Cpu,
   Download,
   Film,
   ImagePlus,
@@ -14,8 +16,11 @@ import {
   Pause,
   Play,
   Plus,
+  ShieldCheck,
   Trash2,
   User,
+  Video,
+  Volume2,
   Wand2,
 } from 'lucide-react';
 import {
@@ -28,8 +33,11 @@ import {
   getAspectClass,
   getStepsForMode,
   makeId,
+  RESOLUTION_OPTIONS,
+  SHOT_MODE_LABELS,
   SHOT_PLAN_LABELS,
   SHOT_STATUS_LABELS,
+  VOICE_ACTOR_OPTIONS,
 } from '../../data/filmStudioConfig';
 import type {
   CameraMove,
@@ -39,17 +47,36 @@ import type {
   FilmProject,
   FilmShot,
   FilmStepId,
+  ResolutionTarget,
   ShotPlan,
+  ShotProductionMode,
   ShotStatus,
   SoundCue,
   StudioMode,
+  VoiceActorId,
 } from '../../types/filmStudio';
 import type { AppLanguage } from '../../types/piligrim';
+import {
+  GpuNeedsConfigError,
+  requestGpuKeyframeRender,
+  requestGpuVideoRender,
+  requestShotPolish,
+  requestVoiceSynthesis,
+} from '../../services/filmCrewService';
+import {
+  autoFixProjectQcDefects,
+  buildOmniReferencePrompt,
+  buildOpenTimelineIOJson,
+  runProjectQcInspector,
+} from '../../utils/cinemaExport';
 import { readAndCompressImage } from '../../utils/imageResize';
 import { useVoiceDictation } from '../../utils/studioVoice';
 import { FrameToFramePanel } from './FrameToFramePanel';
+import { FilmCrewDirector } from './FilmCrewDirector';
+import { ReadyPackageImporter } from './ReadyPackageImporter';
 import { StepCoachPanel } from './StepCoachPanel';
 import { StudioDirectorHub } from './StudioDirectorHub';
+import { VirtualGpuModal } from './VirtualGpuModal';
 import type { StepCellActionId } from '../../data/filmStepGuides';
 
 const STORAGE_KEY = 'pilgrim_nagrani_ai_projects_v1';
@@ -90,7 +117,17 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
   const [directorDraft, setDirectorDraft] = useState('');
   const [timelinePlaying, setTimelinePlaying] = useState(false);
+  const [crewOpen, setCrewOpen] = useState(false);
+  const [crewSeedPrompt, setCrewSeedPrompt] = useState('');
+  const [readyImportOpen, setReadyImportOpen] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [shotAudioUrls, setShotAudioUrls] = useState<Record<string, string>>({});
+  const [shotAudioBusyId, setShotAudioBusyId] = useState<string | null>(null);
+  const [shotPolishBusyId, setShotPolishBusyId] = useState<string | null>(null);
+  const [shotVideoUrls, setShotVideoUrls] = useState<Record<string, string>>({});
+  const [gpuModalOpen, setGpuModalOpen] = useState(false);
+  const [shotGpuFrameBusyId, setShotGpuFrameBusyId] = useState<string | null>(null);
+  const [shotGpuVideoBusyId, setShotGpuVideoBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -102,7 +139,17 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
 
   const showToast = (msg: string) => {
     setToastText(msg);
-    window.setTimeout(() => setToastText(null), 2400);
+    window.setTimeout(() => setToastText(null), 2600);
+  };
+
+  const copyForEngine = async (text: string, label: string) => {
+    if (!text.trim()) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+    } catch {
+      showToast(isEn ? 'Copy unavailable' : 'Не удалось скопировать');
+    }
   };
 
   const activeProject = useMemo(
@@ -153,6 +200,186 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
         : 0,
     [activeProject]
   );
+
+  const qcFindings = useMemo(
+    () => (activeProject ? runProjectQcInspector(activeProject, lang) : []),
+    [activeProject, lang]
+  );
+
+  const handleSynthesizeLine = async (shot: FilmShot) => {
+    if (!activeProject || !shot.dialogue.trim() || shotAudioBusyId) return;
+    const speaker = activeProject.characters.find((c) => c.id === shot.speakerId);
+    setShotAudioBusyId(shot.id);
+    try {
+      const res = await requestVoiceSynthesis({
+        text: shot.dialogue,
+        speakerName: speaker?.name,
+        voiceActor: speaker?.voiceActor ?? 'Charon',
+        voiceProfile: speaker?.voiceProfile,
+        lang,
+      });
+      setShotAudioUrls((prev) => ({ ...prev, [shot.id]: res.audioDataUrl }));
+      updateProject((p) => ({
+        ...p,
+        shots: p.shots.map((s) => (s.id === shot.id ? { ...s, status: 'audio' } : s)),
+      }));
+      showToast(isEn ? 'Studio DX voice synthesized' : 'Реплика озвучена студийным голосом');
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Voice synthesis error'
+            : 'Ошибка озвучки на сервере'
+      );
+    } finally {
+      setShotAudioBusyId(null);
+    }
+  };
+
+  const handlePolishShot = async (shot: FilmShot) => {
+    if (!activeProject || shotPolishBusyId) return;
+    setShotPolishBusyId(shot.id);
+    try {
+      const res = await requestShotPolish({ project: activeProject, shot, lang });
+      updateProject((p) => ({
+        ...p,
+        shots: p.shots.map((s) =>
+          s.id === shot.id
+            ? {
+                ...s,
+                visualPrompt: res.visualPrompt,
+                omniTimecode: res.omniTimecode,
+                recommendedModel: res.recommendedModel,
+                shotMode: res.shotMode,
+                audioNote: res.audioNote,
+              }
+            : s
+        ),
+      }));
+      showToast(isEn ? 'Shot upgraded with locks & timecode' : 'Шот усилен: якоря, модель и Omni-таймкод');
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Could not polish shot'
+            : 'Не удалось усилить шот'
+      );
+    } finally {
+      setShotPolishBusyId(null);
+    }
+  };
+
+  const handleUploadShotVideo = (shotId: string, e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setShotVideoUrls((prev) => {
+      if (prev[shotId]) URL.revokeObjectURL(prev[shotId]);
+      return { ...prev, [shotId]: url };
+    });
+    updateProject((p) => ({
+      ...p,
+      shots: p.shots.map((s) => (s.id === shotId ? { ...s, status: 'video' } : s)),
+    }));
+    showToast(isEn ? 'Video clip attached to shot' : 'Видеофайл привязан к шоту');
+  };
+
+  const handleRenderShotKeyframeGpu = async (shot: FilmShot) => {
+    if (!activeProject || shotGpuFrameBusyId) return;
+    const speaker = activeProject.characters.find((c) => c.id === shot.speakerId);
+    const scene = allScenes.find((s) => s.scene.id === shot.sceneId)?.scene;
+    const location = activeProject.locations.find((l) => l.id === scene?.locationId);
+    const promptParts = [
+      activeProject.visualStyle,
+      speaker ? `${speaker.name}: ${[speaker.appearance, speaker.costume].filter(Boolean).join(', ')}` : '',
+      location ? `Location ${location.name}: ${location.lighting}` : '',
+      shot.visualPrompt || shot.title,
+    ].filter(Boolean);
+
+    setShotGpuFrameBusyId(shot.id);
+    try {
+      const res = await requestGpuKeyframeRender({
+        prompt: promptParts.join('. '),
+        aspectRatio: activeProject.aspectRatio,
+        resolution: activeProject.resolution ?? '1080p',
+        referenceImageBase64: speaker?.avatarDataUrl ?? location?.imageDataUrl,
+        lang,
+      });
+      updateProject((p) => ({
+        ...p,
+        shots: p.shots.map((s) =>
+          s.id === shot.id
+            ? { ...s, startFrameUrl: res.imageDataUrl, status: s.status === 'idea' ? 'keyframe' : s.status }
+            : s
+        ),
+      }));
+      setSelectedShotId(shot.id);
+      showToast(
+        isEn
+          ? `Frame rendered on ${res.gpuName || 'GPU'}`
+          : `Кадр готов на ${res.gpuName || 'виртуальном GPU'}`
+      );
+    } catch (err: unknown) {
+      if (err instanceof GpuNeedsConfigError) {
+        setGpuModalOpen(true);
+        showToast(isEn ? 'Connect your virtual GPU first' : 'Сначала подключите виртуальную видеокарту');
+      } else {
+        showToast(err instanceof Error ? err.message : isEn ? 'GPU frame error' : 'Ошибка рендера кадра');
+      }
+    } finally {
+      setShotGpuFrameBusyId(null);
+    }
+  };
+
+  const handleRenderShotVideoGpu = async (shot: FilmShot) => {
+    if (!activeProject || shotGpuVideoBusyId) return;
+    const speaker = activeProject.characters.find((c) => c.id === shot.speakerId);
+    const promptParts = [
+      speaker ? `${speaker.name}: ${[speaker.appearance, speaker.costume].filter(Boolean).join(', ')}` : '',
+      shot.visualPrompt || shot.transitionNote || shot.title,
+    ].filter(Boolean);
+
+    setShotGpuVideoBusyId(shot.id);
+    try {
+      const res = await requestGpuVideoRender({
+        prompt: promptParts.join('. '),
+        omniTimecode: shot.omniTimecode,
+        shotMode: shot.shotMode ?? 'omni',
+        aspectRatio: activeProject.aspectRatio,
+        resolution: activeProject.resolution ?? '1080p',
+        durationSec: shot.durationSec || 5,
+        startFrameBase64: shot.startFrameUrl ?? speaker?.avatarDataUrl,
+        endFrameBase64: shot.endFrameUrl,
+        lang,
+      });
+      setShotVideoUrls((prev) => {
+        if (prev[shot.id]) URL.revokeObjectURL(prev[shot.id]);
+        return { ...prev, [shot.id]: res.videoBlobUrl };
+      });
+      updateProject((p) => ({
+        ...p,
+        shots: p.shots.map((s) => (s.id === shot.id ? { ...s, status: 'video' } : s)),
+      }));
+      setSelectedShotId(shot.id);
+      showToast(
+        isEn
+          ? `MP4 rendered on ${res.gpuName || 'GPU'}`
+          : `Видео MP4 готово на ${res.gpuName || 'виртуальном GPU'}`
+      );
+    } catch (err: unknown) {
+      if (err instanceof GpuNeedsConfigError) {
+        setGpuModalOpen(true);
+        showToast(isEn ? 'Connect your virtual GPU first' : 'Сначала подключите виртуальную видеокарту');
+      } else {
+        showToast(err instanceof Error ? err.message : isEn ? 'GPU video error' : 'Ошибка видеорендера');
+      }
+    } finally {
+      setShotGpuVideoBusyId(null);
+    }
+  };
 
   // Timeline playback stepper
   useEffect(() => {
@@ -285,12 +512,59 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
     }
   };
 
+  const handleApproveCrewProject = (nextProject: FilmProject) => {
+    setProjects((prev) => {
+      const exists = prev.some((p) => p.id === nextProject.id);
+      return exists
+        ? prev.map((p) => (p.id === nextProject.id ? nextProject : p))
+        : [nextProject, ...prev];
+    });
+    setActiveProjectId(nextProject.id);
+    setSelectedSceneId(nextProject.acts[0]?.scenes[0]?.id ?? null);
+    setSelectedShotId(nextProject.shots[0]?.id ?? null);
+    setCrewOpen(false);
+    setCrewSeedPrompt('');
+    setReadyImportOpen(false);
+    setTimelinePlaying(false);
+    showToast(isEn ? 'Project loaded & ready' : 'Проект собран и готов к работе');
+  };
+
+  if (readyImportOpen) {
+    return (
+      <ReadyPackageImporter
+        lang={lang}
+        onBack={() => setReadyImportOpen(false)}
+        onImportProject={handleApproveCrewProject}
+      />
+    );
+  }
+
+  if (crewOpen) {
+    return (
+      <FilmCrewDirector
+        lang={lang}
+        initialPrompt={activeProject ? undefined : crewSeedPrompt}
+        existingProject={activeProject}
+        onBack={() => {
+          setCrewOpen(false);
+          setCrewSeedPrompt('');
+        }}
+        onApproveProject={handleApproveCrewProject}
+      />
+    );
+  }
+
   if (!activeProject) {
     return (
       <StudioDirectorHub
         lang={lang}
         projects={projects}
         onStartProject={handleStartProject}
+        onOpenCrew={(seed) => {
+          setCrewSeedPrompt(seed);
+          setCrewOpen(true);
+        }}
+        onOpenReadyImport={() => setReadyImportOpen(true)}
         onOpenProject={handleOpenProject}
         onDeleteProject={handleDeleteProject}
       />
@@ -674,15 +948,35 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
           />
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-[#9B9488] shrink-0">
+        <div className="flex items-center gap-3 text-xs text-[#9B9488] shrink-0">
           {toastText ? (
             <span className="text-[#FFF3D6] font-medium whitespace-nowrap">{toastText}</span>
           ) : (
-            <span className="hidden sm:inline whitespace-nowrap tabular-nums">
-              {modeLabel} · {activeProject.aspectRatio}
+            <span className="hidden md:inline whitespace-nowrap tabular-nums">
+              {modeLabel} · {activeProject.aspectRatio} · {activeProject.resolution ?? '4K'}
             </span>
           )}
-          <span className="text-[#C8B99B] whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => setGpuModalOpen(true)}
+            className="min-h-[34px] px-3 rounded-lg bg-[#111726] hover:bg-[#192238] border border-white/[0.1] text-xs font-medium text-[#DFD8CA] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          >
+            <Cpu className="w-3.5 h-3.5 text-[#E7CFA2]" />
+            <span>{isEn ? 'Virtual GPU · -80%' : 'Видеокарта · -80%'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              inlineVoice.stop();
+              setTimelinePlaying(false);
+              setCrewSeedPrompt('');
+              setCrewOpen(true);
+            }}
+            className="min-h-[34px] px-3 rounded-lg bg-[#141B2B] hover:bg-[#1E273D] border border-[#D6B87C]/30 text-xs font-medium text-[#E7CFA2] cursor-pointer whitespace-nowrap transition-colors"
+          >
+            {isEn ? 'Film Crew · QC' : 'Кинокоманда · ОТК'}
+          </button>
+          <span className="hidden sm:inline text-[#C8B99B] whitespace-nowrap">
             {isEn ? 'Saved' : 'Сохранено'}
           </span>
         </div>
@@ -838,27 +1132,33 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
 
                 <div className="space-y-2">
                   <div className="text-xs font-medium text-[#DFD8CA]">
-                    {isEn ? 'Screen format' : 'Форма экрана'}
+                    {isEn ? 'Screen format (Seedance 2.6 / Cinema)' : 'Форма экрана'}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {(['2.39:1', '16:9', '9:16', '1:1'] as FilmAspectRatio[]).map((ratio) => {
+                    {(['2.39:1', '21:9', '16:9', '4:3', '9:16', '1:1'] as FilmAspectRatio[]).map((ratio) => {
                       const active = activeProject.aspectRatio === ratio;
                       const label =
                         ratio === '2.39:1'
                           ? isEn
                             ? '2.39:1 Cinema'
-                            : '2.39:1 Как в кинотеатре'
-                          : ratio === '16:9'
-                            ? isEn
-                              ? '16:9 Wide'
-                              : '16:9 Горизонтальный'
-                            : ratio === '9:16'
+                            : '2.39:1 Кинотеатр'
+                          : ratio === '21:9'
+                            ? '21:9 UltraWide'
+                            : ratio === '16:9'
                               ? isEn
-                                ? '9:16 Vertical'
-                                : '9:16 Для телефона'
-                              : isEn
-                                ? '1:1 Square'
-                                : '1:1 Квадрат';
+                                ? '16:9 Wide'
+                                : '16:9 Стандарт'
+                              : ratio === '4:3'
+                                ? isEn
+                                  ? '4:3 Classic'
+                                  : '4:3 Классика'
+                                : ratio === '9:16'
+                                  ? isEn
+                                    ? '9:16 Vertical'
+                                    : '9:16 Вертикаль'
+                                  : isEn
+                                    ? '1:1 Square'
+                                    : '1:1 Квадрат';
                       return (
                         <button
                           key={ratio}
@@ -871,6 +1171,31 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                           }`}
                         >
                           {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-[#DFD8CA]">
+                    {isEn ? 'Master Render Quality' : 'Качество вывода'}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {RESOLUTION_OPTIONS.map((resOpt: ResolutionTarget) => {
+                      const active = (activeProject.resolution ?? '4K') === resOpt;
+                      return (
+                        <button
+                          key={resOpt}
+                          type="button"
+                          onClick={() => updateProject((p) => ({ ...p, resolution: resOpt }))}
+                          className={`min-h-[38px] px-4 rounded-xl text-xs font-mono transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D6B87C] text-[#080A0F] font-semibold'
+                              : 'bg-[#0E1320] text-[#C8C1B4] hover:text-[#F4EFE6]'
+                          }`}
+                        >
+                          {resOpt}
                         </button>
                       );
                     })}
@@ -1153,7 +1478,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <input
                             type="text"
                             value={ch.appearance}
@@ -1165,7 +1490,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                                 ),
                               }))
                             }
-                            placeholder={isEn ? 'Age, face, mood…' : 'Возраст, внешность, характер…'}
+                            placeholder={isEn ? 'Age, face, wardrobe…' : 'Возраст, внешность, костюм…'}
                             className="min-h-[38px] rounded-lg bg-[#070A12] border border-white/[0.06] px-3 text-xs text-[#DFD8CA] outline-none"
                           />
                           <input
@@ -1181,9 +1506,30 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                                 ),
                               }))
                             }
-                            placeholder={isEn ? 'Voice sound…' : 'Какой голос у героя…'}
+                            placeholder={isEn ? 'Voice acting style…' : 'Подача голоса…'}
                             className="min-h-[38px] rounded-lg bg-[#070A12] border border-white/[0.06] px-3 text-xs text-[#DFD8CA] outline-none"
                           />
+                          <select
+                            value={ch.voiceActor ?? 'Charon'}
+                            onChange={(e) =>
+                              updateProject((p) => ({
+                                ...p,
+                                characters: p.characters.map((item) =>
+                                  item.id === ch.id
+                                    ? { ...item, voiceActor: e.target.value as VoiceActorId }
+                                    : item
+                                ),
+                              }))
+                            }
+                            aria-label={isEn ? 'Studio Voice Timbre' : 'Тембр озвучки'}
+                            className="min-h-[38px] rounded-lg bg-[#070A12] border border-white/[0.06] px-2.5 text-xs text-[#E7CFA2] outline-none"
+                          >
+                            {VOICE_ACTOR_OPTIONS.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {isEn ? v.en : v.ru}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                       </div>
                     </div>
@@ -1407,7 +1753,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                           <select
                             value={shot.plan}
                             onChange={(e) =>
@@ -1449,6 +1795,27 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                           </select>
 
                           <select
+                            value={shot.shotMode ?? 'omni'}
+                            onChange={(e) =>
+                              updateProject((p) => ({
+                                ...p,
+                                shots: p.shots.map((s) =>
+                                  s.id === shot.id
+                                    ? { ...s, shotMode: e.target.value as ShotProductionMode }
+                                    : s
+                                ),
+                              }))
+                            }
+                            className="min-h-[36px] rounded-lg bg-[#070A12] border border-white/[0.08] px-2.5 text-xs text-[#DFD8CA] outline-none"
+                          >
+                            {(Object.keys(SHOT_MODE_LABELS) as ShotProductionMode[]).map((k) => (
+                              <option key={k} value={k}>
+                                {isEn ? SHOT_MODE_LABELS[k].en : SHOT_MODE_LABELS[k].ru}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
                             value={shot.status}
                             onChange={(e) =>
                               updateProject((p) => ({
@@ -1484,6 +1851,175 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                           }
                           className="w-full rounded-lg bg-[#070A12] border border-white/[0.06] px-3 py-2 text-xs text-[#DFD8CA] outline-none resize-y leading-relaxed"
                         />
+
+                        <input
+                          type="text"
+                          value={shot.omniTimecode ?? ''}
+                          onChange={(e) =>
+                            updateProject((p) => ({
+                              ...p,
+                              shots: p.shots.map((s) =>
+                                s.id === shot.id ? { ...s, omniTimecode: e.target.value } : s
+                              ),
+                            }))
+                          }
+                          placeholder={
+                            isEn
+                              ? 'Seedance 2.6 Omni timecode beats (e.g. 00:00–00:02 @Hero enters; 00:02–00:05 dolly-in)…'
+                              : 'Таймкод Seedance 2.6 (например: 00:00–00:02 @Герой вход; 00:02–00:05 наезд камеры)…'
+                          }
+                          className="w-full min-h-[34px] rounded-lg bg-[#070A12] border border-white/[0.05] px-3 text-[11px] font-mono text-[#C8B99B] placeholder:text-[#6E6A63] outline-none"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9B9488] pt-0.5">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            {shot.recommendedModel && (
+                              <span className="font-mono text-[#E7CFA2]">{shot.recommendedModel}</span>
+                            )}
+                            {shot.audioNote && <span className="truncate">{shot.audioNote}</span>}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              className="min-h-[28px] px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] text-[11px] text-[#DFD8CA] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Video className="w-3 h-3 text-[#E7CFA2]" />
+                              <span>
+                                {shotVideoUrls[shot.id]
+                                  ? isEn
+                                    ? 'Clip ready'
+                                    : 'Видео есть'
+                                  : isEn
+                                    ? 'Attach MP4'
+                                    : 'Загрузить видео'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="video/mp4,video/webm,video/*"
+                                onChange={(e) => handleUploadShotVideo(shot.id, e)}
+                                className="sr-only"
+                              />
+                            </label>
+
+                            <button
+                              type="button"
+                              disabled={shotGpuFrameBusyId === shot.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleRenderShotKeyframeGpu(shot);
+                              }}
+                              className="min-h-[28px] px-2 rounded-md bg-white/[0.04] hover:bg-[#D6B87C]/15 text-[11px] text-[#E7CFA2] inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                            >
+                              <ImagePlus className="w-3 h-3" />
+                              <span>
+                                {shotGpuFrameBusyId === shot.id
+                                  ? isEn
+                                    ? 'Frame…'
+                                    : 'Кадр…'
+                                  : isEn
+                                    ? 'Frame GPU'
+                                    : 'Кадр GPU'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={shotGpuVideoBusyId === shot.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleRenderShotVideoGpu(shot);
+                              }}
+                              className="min-h-[28px] px-2 rounded-md bg-[#161E31] hover:bg-[#1E2A45] border border-[#D6B87C]/25 text-[11px] text-[#FFF3D6] inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                            >
+                              <Cpu className="w-3 h-3 text-[#E7CFA2]" />
+                              <span>
+                                {shotGpuVideoBusyId === shot.id
+                                  ? isEn
+                                    ? 'Rendering…'
+                                    : 'Рендер…'
+                                  : isEn
+                                    ? 'Video GPU'
+                                    : 'Видео GPU'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={shotPolishBusyId === shot.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handlePolishShot(shot);
+                              }}
+                              className="min-h-[28px] px-2 rounded-md bg-white/[0.04] hover:bg-[#D6B87C]/15 text-[11px] text-[#E7CFA2] inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                            >
+                              <Wand2 className="w-3 h-3" />
+                              <span>
+                                {shotPolishBusyId === shot.id
+                                  ? isEn
+                                    ? 'Polishing…'
+                                    : 'Усиляю…'
+                                  : isEn
+                                    ? 'Director Polish'
+                                    : 'Усилить шот'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void copyForEngine(
+                                  buildOmniReferencePrompt(activeProject, shot, lang),
+                                  isEn
+                                    ? 'Seedance 2.6 Omni-Reference pack copied'
+                                    : 'Omni-таймкод (Seedance 2.6) скопирован'
+                                );
+                              }}
+                              className="min-h-[28px] px-2 rounded-md bg-[#141A29] hover:bg-[#1E273D] text-[11px] text-[#E7CFA2] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>{isEn ? 'Omni Pack' : 'Omni-код'}</span>
+                            </button>
+
+                            {shot.visualPrompt.trim() && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const sp = activeProject.characters.find((c) => c.id === shot.speakerId);
+                                  const lockLine = sp
+                                    ? `${sp.name}${sp.age ? `, ${sp.age}` : ''}: ${[sp.appearance, sp.costume]
+                                        .filter(Boolean)
+                                        .join(', ')}`
+                                    : '';
+                                  const bundle = [
+                                    shot.recommendedModel ? `[${shot.recommendedModel} · ${shot.durationSec}s]` : '',
+                                    lockLine,
+                                    shot.visualPrompt.trim(),
+                                    shot.dialogue ? `DX (ElevenLabs): «${shot.dialogue}»` : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join('\n');
+                                  void copyForEngine(
+                                    bundle,
+                                    shot.recommendedModel
+                                      ? isEn
+                                        ? `Copied for ${shot.recommendedModel}`
+                                        : `Скопировано для ${shot.recommendedModel}`
+                                      : isEn
+                                        ? 'Prompt copied'
+                                        : 'Промпт скопирован'
+                                  );
+                                }}
+                                className="text-[11px] text-[#C8B99B] hover:text-[#FFF3D6] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Copy className="w-3 h-3" />
+                                <span>{isEn ? 'Prompt' : 'Промпт'}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -1537,6 +2073,10 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                     }));
                   }}
                   onAddNewTransitionShot={() => addShot(true)}
+                  onRenderVideoGpu={
+                    currentShot ? () => void handleRenderShotVideoGpu(currentShot) : undefined
+                  }
+                  gpuBusy={Boolean(currentShot && shotGpuVideoBusyId === currentShot.id)}
                 />
               </div>
             )}
@@ -1558,14 +2098,69 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                     <div className="divide-y divide-white/[0.07]">
                       {activeProject.shots
                         .filter((sh) => sh.dialogue.trim())
-                        .map((sh) => {
+                        .map((sh, idx) => {
                           const sp = activeProject.characters.find((c) => c.id === sh.speakerId);
+                          const audioUrl = shotAudioUrls[sh.id];
+                          const isSynth = shotAudioBusyId === sh.id;
                           return (
-                            <div key={sh.id} className="py-3 space-y-1">
-                              <div className="text-xs text-[#C8B99B]">
-                                {sp?.name ?? (isEn ? 'Narrator' : 'Голос за кадром')} · {sh.title}
+                            <div key={sh.id} className="py-3.5 space-y-2.5">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="space-y-1 min-w-0 flex-1">
+                                  <div className="text-xs text-[#C8B99B]">
+                                    {sp?.name ?? (isEn ? 'Narrator' : 'Голос за кадром')} · {sh.title}
+                                  </div>
+                                  <p className="text-sm text-[#F4EFE6]">«{sh.dialogue}»</p>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(shotAudioBusyId)}
+                                    onClick={() => void handleSynthesizeLine(sh)}
+                                    className="min-h-[34px] px-3 rounded-lg bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-45 text-[#080A0F] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Volume2 className="w-3.5 h-3.5" />
+                                    <span>
+                                      {isSynth
+                                        ? isEn
+                                          ? 'Voicing…'
+                                          : 'Озвучиваю…'
+                                        : audioUrl
+                                          ? isEn
+                                            ? 'Re-voice DX'
+                                            : 'Переозвучить'
+                                          : isEn
+                                            ? 'Voice DX (WAV)'
+                                            : 'Озвучить DX'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void copyForEngine(
+                                        `${sp?.voiceProfile ? `[${sp.voiceProfile}] ` : ''}${sh.dialogue}`,
+                                        isEn ? 'Copied for ElevenLabs DX' : 'Реплика скопирована для ElevenLabs'
+                                      )
+                                    }
+                                    className="min-h-[34px] px-2.5 rounded-lg bg-[#141A29] hover:bg-[#1E273D] text-[11px] text-[#E7CFA2] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    <span>{isEn ? 'Copy DX' : 'DX'}</span>
+                                  </button>
+                                </div>
                               </div>
-                              <p className="text-sm text-[#F4EFE6]">«{sh.dialogue}»</p>
+                              {audioUrl && (
+                                <div className="flex flex-wrap items-center gap-3 pt-1">
+                                  <audio controls src={audioUrl} className="h-8 flex-1 min-w-[200px]" />
+                                  <a
+                                    href={audioUrl}
+                                    download={`dx_${String(idx + 1).padStart(2, '0')}.wav`}
+                                    className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[11px] text-[#E7CFA2] inline-flex items-center gap-1"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>WAV</span>
+                                  </a>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -1608,19 +2203,29 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                       key={cue.id}
                       className="rounded-xl bg-[#0B0F18] border border-white/[0.08] p-3.5 flex flex-col sm:flex-row gap-3 items-start sm:items-center"
                     >
-                      <input
-                        type="text"
-                        value={cue.title}
-                        onChange={(e) =>
-                          updateProject((p) => ({
-                            ...p,
-                            soundCues: p.soundCues.map((c) =>
-                              c.id === cue.id ? { ...c, title: e.target.value } : c
-                            ),
-                          }))
-                        }
-                        className="bg-transparent text-sm font-medium text-[#F4EFE6] outline-none flex-1 min-w-0"
-                      />
+                      <div className="flex-1 min-w-0 w-full space-y-1">
+                        <input
+                          type="text"
+                          value={cue.title}
+                          onChange={(e) =>
+                            updateProject((p) => ({
+                              ...p,
+                              soundCues: p.soundCues.map((c) =>
+                                c.id === cue.id ? { ...c, title: e.target.value } : c
+                              ),
+                            }))
+                          }
+                          className="bg-transparent text-sm font-medium text-[#F4EFE6] outline-none w-full"
+                        />
+                        {(cue.tool || cue.mood) && (
+                          <div className="text-[11px] text-[#9B9488] truncate">
+                            {cue.tool && (
+                              <span className="font-mono text-[#E7CFA2] mr-2">{cue.tool}</span>
+                            )}
+                            {cue.mood}
+                          </div>
+                        )}
+                      </div>
                       <select
                         value={cue.type}
                         onChange={(e) =>
@@ -1754,6 +2359,54 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
             {/* STEP 9: EXPORT */}
             {activeStepMeta.id === 'export' && (
               <div className="space-y-6">
+                {/* Automated Pre-Flight QC Inspector */}
+                <div className="rounded-2xl bg-[#0B0F18] border border-white/[0.1] p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#E7CFA2]">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>
+                        {qcFindings.length === 0
+                          ? isEn
+                            ? 'Pre-Flight QC Passed · Zero technical flaws detected'
+                            : 'Авто-ОТК пройден · технических дефектов не найдено'
+                          : isEn
+                            ? `Pre-Flight QC Inspector: ${qcFindings.length} note(s) before final render`
+                            : `Инспектор ОТК перед рендером: найдено замечаний — ${qcFindings.length}`}
+                      </span>
+                    </div>
+                    {qcFindings.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateProject((p) => autoFixProjectQcDefects(p, lang));
+                          showToast(
+                            isEn
+                              ? 'Applied QC fixes (muted Muse Video 2, Omni timecodes & audio stems)'
+                              : 'ОТК автоматически проставил Mute, Omni-таймкоды и звуковые слои'
+                          );
+                        }}
+                        className="min-h-[34px] px-3 rounded-lg bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold cursor-pointer"
+                      >
+                        {isEn ? 'Auto-Fix Technical Notes' : 'Исправить автоматически'}
+                      </button>
+                    )}
+                  </div>
+
+                  {qcFindings.length > 0 && (
+                    <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+                      {qcFindings.slice(0, 6).map((f) => (
+                        <div key={f.id} className="py-2 text-xs flex flex-wrap justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-mono text-[#E7CFA2] mr-2">{f.area}</span>
+                            <span className="text-[#DFD8CA]">{f.message}</span>
+                          </div>
+                          <span className="text-[#8F897F] shrink-0">{f.fixHint}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-3">
                   <div className="text-xs text-[#C8B99B] tabular-nums">
                     {isEn
@@ -1793,7 +2446,28 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                     className="min-h-[44px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span>{isEn ? 'Download Film Plan (.txt)' : 'Скачать план фильма (.txt)'}</span>
+                    <span>{isEn ? 'Production Bible (.txt)' : 'Библия фильма (.txt)'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const otio = buildOpenTimelineIOJson(activeProject);
+                      downloadBlobFile(
+                        `${activeProject.title.replace(/\s+/g, '_').toLowerCase() || 'film'}.otio`,
+                        otio,
+                        'application/json;charset=utf-8'
+                      );
+                      showToast(
+                        isEn
+                          ? 'OpenTimelineIO (.otio) exported for Resolve / Premiere'
+                          : 'Экспортирован OpenTimelineIO (.otio) для DaVinci / Premiere'
+                      );
+                    }}
+                    className="min-h-[44px] px-5 rounded-xl bg-[#161E31] hover:bg-[#1E2A45] border border-[#D6B87C]/35 text-sm font-medium text-[#FFF3D6] inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Film className="w-4 h-4 text-[#E7CFA2]" />
+                    <span>{isEn ? 'OpenTimelineIO (.otio)' : 'Монтаж DaVinci / Premiere (.otio)'}</span>
                   </button>
 
                   <button
@@ -1807,8 +2481,8 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                     }}
                     className="min-h-[44px] px-5 rounded-xl bg-[#111726] hover:bg-[#192238] border border-white/[0.1] text-sm text-[#F4EFE6] inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Film className="w-4 h-4 text-[#E7CFA2]" />
-                    <span>{isEn ? 'Export Project File' : 'Экспорт для видео-движка'}</span>
+                    <Download className="w-4 h-4 text-[#E7CFA2]" />
+                    <span>{isEn ? 'Studio Package (.json)' : 'Пакет проекта (.json)'}</span>
                   </button>
                 </div>
               </div>
@@ -1871,31 +2545,88 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
           )}
         </section>
 
-        {/* Right: Live Cinema Frame Monitor (shows real uploaded photos!) */}
+        {/* Right: Live Cinema Screening Monitor */}
         <aside className="lg:col-span-4 xl:col-span-3 border-t lg:border-t-0 lg:border-l border-white/[0.07] p-5 sm:p-6 bg-[#070A11]/55 flex flex-col justify-between gap-6">
           <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs text-[#9B9488]">
-              <span>{isEn ? 'Frame Preview' : 'Окно кадра'}</span>
-              <span className="font-mono tabular-nums">{activeProject.aspectRatio}</span>
+            <div className="flex items-center justify-between gap-2 text-xs text-[#9B9488]">
+              <span>{isEn ? 'Screening Monitor' : 'Окно просмотра'}</span>
+              <div className="flex items-center gap-2.5">
+                {activeProject.shots.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTimelinePlaying((v) => !v)}
+                    className="text-[11px] font-medium text-[#E7CFA2] hover:text-[#FFF3D6] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {timelinePlaying ? (
+                      <>
+                        <Pause className="w-3 h-3" />
+                        <span>{isEn ? 'Pause' : 'Пауза'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        <span>{isEn ? 'Play Reel' : 'Смотреть'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <span className="font-mono tabular-nums">
+                  {activeProject.aspectRatio} · {activeProject.resolution ?? '4K'}
+                </span>
+              </div>
             </div>
 
             <div
               className={`relative w-full ${getAspectClass(
                 activeProject.aspectRatio
-              )} rounded-xl bg-gradient-to-b from-[#131926] via-[#0B0F18] to-[#06080E] border border-white/[0.12] overflow-hidden p-4 flex flex-col justify-between`}
+              )} rounded-xl bg-gradient-to-b from-[#131926] via-[#0B0F18] to-[#06080E] border ${
+                timelinePlaying ? 'border-[#D6B87C]/60' : 'border-white/[0.12]'
+              } overflow-hidden p-4 flex flex-col justify-between transition-colors`}
             >
-              {monitorPreviewUrl && (
+              {currentShot && shotVideoUrls[currentShot.id] ? (
                 <>
-                  <img
-                    src={monitorPreviewUrl}
-                    alt=""
+                  <video
+                    key={shotVideoUrls[currentShot.id]}
+                    src={shotVideoUrls[currentShot.id]}
+                    autoPlay
+                    loop
+                    muted={Boolean(shotAudioUrls[currentShot.id])}
+                    playsInline
                     className="absolute inset-0 w-full h-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/40" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/35" />
                 </>
+              ) : (
+                monitorPreviewUrl && (
+                  <>
+                    <img
+                      src={monitorPreviewUrl}
+                      alt=""
+                      style={{
+                        transform: timelinePlaying
+                          ? currentShot?.cameraMove === 'dolly-in'
+                            ? 'scale(1.12)'
+                            : currentShot?.cameraMove === 'dolly-out'
+                              ? 'scale(1.0)'
+                              : currentShot?.cameraMove === 'pan' || currentShot?.cameraMove === 'tracking'
+                                ? 'scale(1.08) translateX(-3%)'
+                                : 'scale(1.04)'
+                          : currentShot?.cameraMove === 'dolly-out'
+                            ? 'scale(1.1)'
+                            : 'scale(1.0)',
+                      }}
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-[2600ms] ease-out will-change-transform"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/45" />
+                  </>
+                )
               )}
 
-              {!monitorPreviewUrl && (
+              {timelinePlaying && currentShot && shotAudioUrls[currentShot.id] && (
+                <audio key={shotAudioUrls[currentShot.id]} src={shotAudioUrls[currentShot.id]} autoPlay />
+              )}
+
+              {!monitorPreviewUrl && !(currentShot && shotVideoUrls[currentShot.id]) && (
                 <div className="absolute inset-0 pointer-events-none opacity-15">
                   <div className="absolute left-1/3 top-0 bottom-0 w-px bg-white" />
                   <div className="absolute left-2/3 top-0 bottom-0 w-px bg-white" />
@@ -1918,7 +2649,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
               </div>
 
               <div className="relative z-10 text-center px-2 space-y-1.5">
-                {!monitorPreviewUrl && (
+                {!monitorPreviewUrl && !(currentShot && shotVideoUrls[currentShot.id]) && (
                   <p className="text-xs text-[#F4EFE6]/90 leading-relaxed line-clamp-3">
                     {currentShot?.visualPrompt ||
                       activeProject.logline ||
@@ -1928,7 +2659,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                   </p>
                 )}
                 {currentShot?.dialogue && (
-                  <p className="text-xs text-[#FFF3D6] italic line-clamp-2 drop-shadow">
+                  <p className="text-xs text-[#FFF3D6] italic line-clamp-2 drop-shadow bg-black/45 rounded px-2 py-1">
                     «{currentShot.dialogue}»
                   </p>
                 )}
@@ -1947,6 +2678,24 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
             </div>
 
             <dl className="space-y-2.5 text-xs pt-2 border-t border-white/[0.06]">
+              {currentShot?.recommendedModel && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-[#8F897F]">{isEn ? 'Engine' : 'Модель'}</dt>
+                  <dd className="text-[#E7CFA2] font-mono text-[11px] text-right truncate">
+                    {currentShot.recommendedModel}
+                  </dd>
+                </div>
+              )}
+              {currentShot?.shotMode && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-[#8F897F]">{isEn ? 'Mode' : 'Режим'}</dt>
+                  <dd className="text-[#DFD8CA] text-right truncate">
+                    {isEn
+                      ? SHOT_MODE_LABELS[currentShot.shotMode].en
+                      : SHOT_MODE_LABELS[currentShot.shotMode].ru}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
                 <dt className="text-[#8F897F]">{isEn ? 'Hero' : 'Герой'}</dt>
                 <dd className="text-[#DFD8CA] text-right truncate">
@@ -1984,6 +2733,12 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
           )}
         </aside>
       </div>
+
+      <VirtualGpuModal
+        lang={lang}
+        open={gpuModalOpen}
+        onClose={() => setGpuModalOpen(false)}
+      />
     </div>
   );
 }

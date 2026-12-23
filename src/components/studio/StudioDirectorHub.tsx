@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Clapperboard,
+  FileText,
   Film,
   FolderOpen,
   Image as ImageIcon,
@@ -11,7 +12,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  detectStudioIntent,
   formatRuntimeSeconds,
 } from '../../data/filmStudioConfig';
 import type { FilmProject, StudioMode } from '../../types/filmStudio';
@@ -22,6 +22,8 @@ interface StudioDirectorHubProps {
   lang: AppLanguage;
   projects: FilmProject[];
   onStartProject: (mode: StudioMode, initialIdea: string) => void;
+  onOpenCrew: (initialIdea: string) => void;
+  onOpenReadyImport: () => void;
   onOpenProject: (projectId: string) => void;
   onDeleteProject: (projectId: string) => void;
 }
@@ -30,6 +32,8 @@ export function StudioDirectorHub({
   lang,
   projects,
   onStartProject,
+  onOpenCrew,
+  onOpenReadyImport,
   onOpenProject,
   onDeleteProject,
 }: StudioDirectorHubProps) {
@@ -43,13 +47,10 @@ export function StudioDirectorHub({
 
   const handleComposerSubmit = () => {
     const text = idea.trim();
-    const detected = detectStudioIntent(text);
-    onStartProject(detected, text);
-    setIdea('');
     voice.stop();
+    setIdea('');
+    onOpenCrew(text);
   };
-
-  const detectedMode = idea.trim() ? detectStudioIntent(idea) : null;
 
   const modeCards: Array<{
     id: StudioMode | 'projects';
@@ -264,6 +265,62 @@ export function StudioDirectorHub({
           <div className="text-xs text-[#F0B49A] leading-relaxed">{voice.error}</div>
         )}
 
+        {/* 1-Tap Director Scene Starters (zero blank-page friction) */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-[11px] text-[#7E7A72] mr-1">
+            {isEn ? '1-tap ideas:' : 'Быстрый старт:'}
+          </span>
+          {(isEn
+            ? [
+                {
+                  label: 'Noir Rain · 30s',
+                  prompt:
+                    '30-second atmospheric noir thriller in heavy rain: a lone detective finds an old magnetic tape inside an empty phone booth.',
+                },
+                {
+                  label: 'Lighthouse Drama · 45s',
+                  prompt:
+                    '45-second human drama: an aging lighthouse keeper hears his lost brother on the radio during a storm.',
+                },
+                {
+                  label: 'Sci-Fi Arrival · 30s',
+                  prompt:
+                    '30-second sci-fi scene: an engineer opens an underground hatch glowing with amber light under Arctic snow.',
+                },
+              ]
+            : [
+                {
+                  label: 'Нуар под дождём · 30с',
+                  prompt:
+                    'Напряжённый 30-секундный триллер под дождём: детектив находит старую кассету в пустой телефонной будке у ночного вокзала.',
+                },
+                {
+                  label: 'Маяк в шторм · 45с',
+                  prompt:
+                    'Тёплая драма на 45 секунд: смотритель старого маяка в шторм слышит по рации голос пропавшего брата.',
+                },
+                {
+                  label: 'Фантастика · 30с',
+                  prompt:
+                    'Киношная фантастика на 30 секунд: инженер вскрывает подземный люк в арктическом снегу, откуда бьёт тёплый янтарный свет.',
+                },
+              ]
+          ).map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => {
+                voice.stop();
+                setIdea('');
+                onOpenCrew(preset.prompt);
+              }}
+              className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.04] hover:bg-[#D6B87C]/15 border border-white/[0.07] hover:border-[#D6B87C]/40 text-[11px] font-medium text-[#C8B99B] hover:text-[#FFF3D6] transition-colors cursor-pointer"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
         <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -294,25 +351,9 @@ export function StudioDirectorHub({
                 ? isEn
                   ? 'Listening… speak naturally'
                   : 'Слушаю… говорите спокойно'
-                : detectedMode
-                  ? detectedMode === 'frame2frame'
-                    ? isEn
-                      ? 'Detected: Frame → Frame'
-                      : 'Похоже на режим: Кадр → Кадр'
-                    : detectedMode === 'photo'
-                      ? isEn
-                        ? 'Detected: Photo / Frame'
-                        : 'Похоже на режим: Фото / Кадр'
-                      : detectedMode === 'short'
-                        ? isEn
-                          ? 'Detected: Short Video'
-                          : 'Похоже на режим: Короткий ролик'
-                        : isEn
-                          ? 'Detected: Film Production'
-                          : 'Похоже на режим: Кинопродакшн'
-                  : isEn
-                    ? 'Works by voice or text'
-                    : 'Работает голосом и текстом'}
+                : isEn
+                  ? 'Crew + QC Supervisor assemble & verify before showing you'
+                  : 'Кинокоманда и ОТК соберут проект и сами исправят ошибки до показа'}
             </span>
           </div>
 
@@ -321,7 +362,15 @@ export function StudioDirectorHub({
             onClick={handleComposerSubmit}
             className="min-h-[44px] px-6 rounded-full bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <span>{isEn ? 'Start' : 'Начать'}</span>
+            <span>
+              {idea.trim()
+                ? isEn
+                  ? 'Assemble with Crew'
+                  : 'Собрать с командой'
+                : isEn
+                  ? 'Film Crew Chat'
+                  : 'Чат с кинокомандой'}
+            </span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
@@ -353,6 +402,38 @@ export function StudioDirectorHub({
             </button>
           );
         })}
+      </section>
+
+      {/* Direct Pro Importer Bar (for clients arriving with ready script, prompts & character anchors) */}
+      <section aria-label={isEn ? 'Direct script & prompt import' : 'Прямой импорт готового пакета'}>
+        <button
+          type="button"
+          onClick={() => {
+            voice.stop();
+            onOpenReadyImport();
+          }}
+          className="w-full min-h-[58px] px-5 py-3.5 rounded-2xl bg-[#0B0F18]/80 hover:bg-[#111726] border border-white/[0.08] hover:border-[#D6B87C]/35 flex flex-wrap items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <FileText className="w-4 h-4 text-[#E7CFA2] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-[#F4EFE6]">
+                {isEn
+                  ? 'Already have your own script, prompts & character anchors?'
+                  : 'Уже со своим сценарием, промптами и якорями персонажей?'}
+              </div>
+              <div className="text-xs text-[#8F897F] truncate">
+                {isEn
+                  ? 'Direct import 1:1 from Shot 1 to final cut without rewriting your prompts'
+                  : 'Прямой загрузчик 1-в-1 от первого дубля до финала без генерации с нуля'}
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#E7CFA2] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+            <span>{isEn ? 'Open Direct Loader' : 'Загрузить напрямую'}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
       </section>
 
       {/* Quiet link to saved projects */}

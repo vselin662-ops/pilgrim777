@@ -35,7 +35,7 @@ function resolveRelayBaseUrl(): string {
       return `${window.location.origin}/relay`;
     }
   }
-  return 'http://37.18.102.64:8095';
+  return 'https://selin777ru.duckdns.org';
 }
 
 export const MESSENGER_RELAY_BASE_URL = resolveRelayBaseUrl();
@@ -499,7 +499,7 @@ export function parseVCardEntries(vcardText: string): Array<{ name: string; phon
 }
 
 const PUBLIC_WEB_APP_URL = (
-  import.meta.env.VITE_PUBLIC_WEB_URL?.trim() || 'http://37.18.102.64/call/'
+  import.meta.env.VITE_PUBLIC_WEB_URL?.trim() || 'https://selin777ru.duckdns.org/call/'
 );
 
 export function buildGuestCallInviteUrl(meetingId: string, hostName?: string): string {

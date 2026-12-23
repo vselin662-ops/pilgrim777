@@ -36,7 +36,7 @@ class MainActivity : Activity() {
     companion object {
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val START_URL = "https://$ASSET_HOST/index.html"
-        private const val RELAY_BASE_URL = "http://37.18.102.64:8095"
+        private const val RELAY_BASE_URL = "https://selin777ru.duckdns.org"
         private const val REQ_VPN_PREP = 1
         private const val REQ_MEDIA_PERMS = 102
         private const val REQ_FILE_CHOOSER = 103

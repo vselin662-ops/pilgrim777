@@ -1,6 +1,12 @@
 export type StudioMode = 'photo' | 'frame2frame' | 'short' | 'film';
 
-export type FilmAspectRatio = '2.39:1' | '16:9' | '9:16' | '1:1';
+export type FilmAspectRatio = '2.39:1' | '21:9' | '16:9' | '4:3' | '9:16' | '1:1';
+
+export type ResolutionTarget = '720p' | '1080p' | '4K';
+
+export type ShotProductionMode = 'keyframes' | 'omni' | 'video-edit' | 'video-extend';
+
+export type VoiceActorId = 'Charon' | 'Kore' | 'Fenrir' | 'Puck' | 'Zephyr';
 
 export type FilmStepId =
   | 'idea'
@@ -35,6 +41,7 @@ export interface FilmCharacter {
   appearance: string;
   costume: string;
   voiceProfile: string;
+  voiceActor?: VoiceActorId;
   avatarDataUrl?: string;
   notes: string;
 }
@@ -74,7 +81,10 @@ export interface FilmShot {
   durationSec: number;
   plan: ShotPlan;
   cameraMove: CameraMove;
+  shotMode?: ShotProductionMode;
+  recommendedModel?: string;
   visualPrompt: string;
+  omniTimecode?: string;
   dialogue: string;
   speakerId: string;
   audioNote: string;
@@ -90,8 +100,16 @@ export interface SoundCue {
   title: string;
   type: 'music' | 'ambience' | 'sfx';
   sceneId: string;
+  tool?: string;
   mood: string;
   note: string;
+}
+
+export interface FilmCrewNotes {
+  showrunnerSummary: string;
+  criticSummary: string;
+  autoCorrected: boolean;
+  updatedAt: string;
 }
 
 export interface FilmProject {
@@ -103,10 +121,12 @@ export interface FilmProject {
   targetMinutes: number;
   targetSeconds: number;
   aspectRatio: FilmAspectRatio;
+  resolution?: ResolutionTarget;
   visualStyle: string;
   tone: string;
   activeStep: FilmStepId;
   updatedAt: string;
+  crewNotes?: FilmCrewNotes;
   acts: FilmAct[];
   characters: FilmCharacter[];
   locations: FilmLocation[];

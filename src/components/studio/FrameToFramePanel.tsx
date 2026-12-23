@@ -2,6 +2,7 @@ import { type ChangeEvent, useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
+  Cpu,
   ImagePlus,
   Pause,
   Play,
@@ -29,6 +30,8 @@ interface FrameToFramePanelProps {
   locations: FilmLocation[];
   onUpdateShot: (patch: Partial<FilmShot>) => void;
   onAddNewTransitionShot: () => void;
+  onRenderVideoGpu?: () => void;
+  gpuBusy?: boolean;
 }
 
 const DURATION_OPTIONS = [3, 5, 8, 10] as const;
@@ -41,6 +44,8 @@ export function FrameToFramePanel({
   locations,
   onUpdateShot,
   onAddNewTransitionShot,
+  onRenderVideoGpu,
+  gpuBusy = false,
 }: FrameToFramePanelProps) {
   const isEn = lang === 'en';
   const [isPlaying, setIsPlaying] = useState(false);
@@ -418,6 +423,26 @@ export function FrameToFramePanel({
             <span>{isPlaying ? (isEn ? 'Pause' : 'Пауза') : isEn ? 'Preview' : 'Просмотр'}</span>
           </button>
         )}
+
+        {onRenderVideoGpu && (
+          <button
+            type="button"
+            disabled={gpuBusy}
+            onClick={onRenderVideoGpu}
+            className="min-h-[48px] px-4 rounded-xl bg-[#141B2B] hover:bg-[#1E273D] disabled:opacity-45 border border-[#D6B87C]/35 text-xs font-medium text-[#E7CFA2] inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Cpu className="w-4 h-4" />
+            <span>
+              {gpuBusy
+                ? isEn
+                  ? 'Rendering on GPU…'
+                  : 'Рендер на GPU…'
+                : isEn
+                  ? 'Render MP4 on GPU'
+                  : 'Собрать MP4 на GPU'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Live Animated Frame-to-Frame Preview Player */}
@@ -472,8 +497,8 @@ export function FrameToFramePanel({
 
           <p className="text-xs text-[#8F897F] leading-relaxed">
             {isEn
-              ? 'Live in-studio transition preview between your real uploaded photos. Both keyframes and motion note are saved in your project ready for video-model rendering (Wan / Kling / LTX).'
-              : 'Живой предпросмотр перехода между вашими реальными фотографиями. Оба кадра и описание движения уже сохранены в проекте и готовы для финального MP4-рендера, когда подключим видео-модель (Wan / Kling / LTX).'}
+              ? 'Live in-studio transition preview between your real uploaded photos. Both keyframes and motion note are saved in your project ready for Seedance 2.6 / Google Veo 3.1 / Luma Ray 3.2 rendering.'
+              : 'Живой предпросмотр перехода между вашими реальными фотографиями. Оба кадра и описание движения сохранены в проекте и готовы для просчёта в Seedance 2.6 / Google Veo 3.1 / Luma Ray 3.2.'}
           </p>
         </div>
       )}
