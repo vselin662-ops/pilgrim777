@@ -15,7 +15,7 @@ echo "[1/6] Preparing clean web bundle in $UI_DIR..."
 cd "$UI_DIR"
 if [ "$FORCE_REBUILD" = "--rebuild" ] || [ ! -f "$UI_DIR/dist/index.html" ]; then
   if [ ! -d node_modules ]; then
-    npm install
+    npm install --registry=https://registry.npmmirror.com || npm install
   fi
   npm run build
 else
@@ -37,12 +37,12 @@ cp -r "$UI_DIR/dist/"* "$WWW_DIR/"
 rm -rf "$WWW_DIR/assets/aistudio" "$WWW_DIR/piligrim-ui-export.zip"
 du -sh "$ASSETS_ROOT" "$WWW_DIR"
 
-echo "[3/6] Ensuring CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS & cleartext relay access in AndroidManifest.xml..."
+echo "[3/6] Ensuring CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS & HTTPS-only traffic in AndroidManifest.xml..."
 MANIFEST="$APP_DIR/app/src/main/AndroidManifest.xml"
 if [ -f "$MANIFEST" ]; then
   cp "$MANIFEST" "$MANIFEST.bak.$TS"
   python3 - "$MANIFEST" <<'PYEOF'
-import sys
+import re, sys
 path = sys.argv[1]
 txt = open(path, encoding="utf-8").read()
 
@@ -57,8 +57,10 @@ for line in perms:
     if key not in txt:
         txt = txt.replace('<application', f'    {line}\n    <application', 1)
 
-if 'usesCleartextTraffic' not in txt:
-    txt = txt.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
+if 'usesCleartextTraffic' in txt:
+    txt = re.sub(r'android:usesCleartextTraffic\s*=\s*"true"', 'android:usesCleartextTraffic="false"', txt)
+else:
+    txt = txt.replace('<application', '<application\n        android:usesCleartextTraffic="false"', 1)
 
 open(path, "w", encoding="utf-8").write(txt)
 PYEOF

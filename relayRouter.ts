@@ -11,6 +11,7 @@ const MAX_QUEUE_PER_UID = 500;
 const MEDIA_TTL_MS = 24 * 3600 * 1000;
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const HEX32_RE = /^[0-9a-f]{32}$/;
+const TOKEN_RE = /^[0-9a-f]{64}$/;
 
 const FALLBACK_MEDIA_DIR = path.resolve(os.tmpdir(), 'piligrim-relay-media');
 fs.mkdirSync(FALLBACK_MEDIA_DIR, { recursive: true });
@@ -83,6 +84,57 @@ const membersMap = new Map<string, StoredMember>();
 const streamsMap = new Map<string, StoredStream>();
 const streamViewers = new Map<string, Map<string, number>>();
 const streamChats = new Map<string, StoredStreamChatItem[]>();
+const deviceTokenHashes = new Map<string, string>();
+
+function extractBearerToken(req: express.Request): string {
+  const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+  if (auth.toLowerCase().startsWith('bearer ')) {
+    const tok = auth.slice(7).trim().toLowerCase();
+    if (TOKEN_RE.test(tok)) return tok;
+  }
+  return '';
+}
+
+function hashDeviceToken(token: string): string {
+  return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function verifyOrBindUid(req: express.Request, res: express.Response, uid: string): boolean {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ ok: false, error: 'auth_required' });
+    return false;
+  }
+  const incomingHash = hashDeviceToken(token);
+  const existing = deviceTokenHashes.get(uid);
+  if (!existing) {
+    deviceTokenHashes.set(uid, incomingHash);
+    return true;
+  }
+  const a = Buffer.from(existing, 'hex');
+  const b = Buffer.from(incomingHash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    res.status(403).json({ ok: false, error: 'forbidden' });
+    return false;
+  }
+  return true;
+}
+
+function verifyAnyRegisteredDevice(req: express.Request, res: express.Response): boolean {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ ok: false, error: 'auth_required' });
+    return false;
+  }
+  const incomingHash = hashDeviceToken(token);
+  for (const storedHash of deviceTokenHashes.values()) {
+    const a = Buffer.from(storedHash, 'hex');
+    const b = Buffer.from(incomingHash, 'hex');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  res.status(401).json({ ok: false, error: 'auth_required' });
+  return false;
+}
 
 function nowIso(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -130,7 +182,10 @@ function safeMimeType(rawMime: unknown): string {
   if (
     cleaned.startsWith('audio/') ||
     cleaned.startsWith('video/') ||
-    cleaned.startsWith('image/') ||
+    cleaned === 'image/jpeg' ||
+    cleaned === 'image/png' ||
+    cleaned === 'image/webp' ||
+    cleaned === 'image/gif' ||
     cleaned === 'application/pdf' ||
     cleaned === 'application/zip'
   ) {
@@ -216,11 +271,15 @@ async function tryProxyJson(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
+    const forwardHeaders: Record<string, string> = {
+      'Content-Type': String(req.headers['content-type'] ?? 'application/json'),
+    };
+    if (typeof req.headers.authorization === 'string' && req.headers.authorization.trim()) {
+      forwardHeaders['Authorization'] = req.headers.authorization.trim();
+    }
     const resp = await fetch(`${baseUrl}${upstreamPathWithQuery}`, {
       method: req.method,
-      headers: {
-        'Content-Type': req.headers['content-type'] ?? 'application/json',
-      },
+      headers: forwardHeaders,
       body: init?.body,
       signal: controller.signal,
     });
@@ -253,6 +312,19 @@ export function createRelayRouter(): express.Router {
     });
   });
 
+  router.post('/auth/register', async (req, res) => {
+    const rawBody = JSON.stringify(req.body ?? {});
+    if (await tryProxyJson(req, res, '/auth/register', { body: rawBody })) return;
+    const d = req.body as Record<string, unknown> | null;
+    const uid = String(d?.uid ?? '').trim().slice(0, 64);
+    if (!uid) {
+      res.status(400).json({ ok: false, error: 'missing_uid' });
+      return;
+    }
+    if (!verifyOrBindUid(req, res, uid)) return;
+    res.json({ ok: true, uid });
+  });
+
   router.post('/send', async (req, res) => {
     const rawBody = JSON.stringify(req.body ?? {});
     if (await tryProxyJson(req, res, '/send', { body: rawBody })) return;
@@ -270,6 +342,7 @@ export function createRelayRouter(): express.Router {
       res.status(400).json({ ok: false, error: 'missing_fields' });
       return;
     }
+    if (!verifyOrBindUid(req, res, fromId)) return;
     if (blob.length > MAX_BLOB_LEN) {
       res.status(413).json({ ok: false, error: 'payload_too_large' });
       return;
@@ -289,9 +362,10 @@ export function createRelayRouter(): express.Router {
     if (await tryProxyJson(req, res, `/poll${qs}`)) return;
 
     if (!uid) {
-      res.json({ items: [] });
+      res.status(400).json({ ok: false, error: 'missing_uid' });
       return;
     }
+    if (!verifyOrBindUid(req, res, uid)) return;
     const items = directQueue.get(uid) ?? [];
     directQueue.delete(uid);
     res.json({
@@ -315,6 +389,7 @@ export function createRelayRouter(): express.Router {
       res.status(400).json({ ok: false, error: 'missing_fields' });
       return;
     }
+    if (!verifyOrBindUid(req, res, fromId)) return;
     if (blob.length > MAX_BLOB_LEN) {
       res.status(413).json({ ok: false, error: 'payload_too_large' });
       return;
@@ -352,17 +427,23 @@ export function createRelayRouter(): express.Router {
 
     const d = req.body as Record<string, unknown> | null;
     const sid = String(d?.id ?? '').trim().slice(0, 64);
-    if (!sid) {
-      res.status(400).json({ ok: false });
+    const hostId = String(d?.hostId ?? '').trim().slice(0, 64);
+    if (!sid || !hostId) {
+      res.status(400).json({ ok: false, error: 'missing_fields' });
+      return;
+    }
+    if (!verifyOrBindUid(req, res, hostId)) return;
+    const prev = streamsMap.get(sid);
+    if (prev && prev.hostId && prev.hostId !== hostId) {
+      res.status(403).json({ ok: false, error: 'forbidden' });
       return;
     }
     const nowMs = Date.now();
     const status = String(d?.status ?? 'live');
     if (status !== 'live') {
-      const existing = streamsMap.get(sid);
-      if (existing) {
-        existing.status = 'ended';
-        existing.updatedAt = nowMs;
+      if (prev) {
+        prev.status = 'ended';
+        prev.updatedAt = nowMs;
       }
       streamViewers.delete(sid);
       res.json({ ok: true, status: 'ended' });
@@ -370,7 +451,7 @@ export function createRelayRouter(): express.Router {
     }
     streamsMap.set(sid, {
       id: sid,
-      hostId: String(d?.hostId ?? ''),
+      hostId,
       hostName: String(d?.hostName ?? 'Пилигрим'),
       churchName: String(d?.churchName ?? ''),
       title: String(d?.title ?? 'Прямой эфир'),
@@ -432,16 +513,22 @@ export function createRelayRouter(): express.Router {
       res.status(400).json({ ok: false, error: 'invalid_json' });
       return;
     }
+    const senderId = String(d.senderId ?? '').trim().slice(0, 64);
+    if (!senderId) {
+      res.status(400).json({ ok: false, error: 'missing_sender' });
+      return;
+    }
+    if (!verifyOrBindUid(req, res, senderId)) return;
     const mid = String(d.id ?? crypto.randomUUID()).slice(0, 64);
     const list = streamChats.get(sid) ?? [];
     if (!list.some((x) => x.id === mid)) {
       list.push({
         id: mid,
         streamId: sid,
-        senderId: String(d.senderId ?? ''),
-        senderName: String(d.senderName ?? 'Пилигрим'),
-        kind: String(d.kind ?? 'text'),
-        text: String(d.text ?? ''),
+        senderId,
+        senderName: String(d.senderName ?? 'Пилигрим').slice(0, 80),
+        kind: String(d.kind ?? 'text').slice(0, 24),
+        text: String(d.text ?? '').slice(0, 2000),
         giftTitle: typeof d.giftTitle === 'string' && d.giftTitle ? d.giftTitle : undefined,
         giftAmountRub: Number(d.giftAmountRub ?? 0) || undefined,
         time: String(d.time ?? ''),
@@ -476,6 +563,7 @@ export function createRelayRouter(): express.Router {
       res.status(400).json({ ok: false });
       return;
     }
+    if (!verifyOrBindUid(req, res, uid)) return;
     const rawHandle = String(d?.handle ?? '').trim().replace(/^@+/, '').toLowerCase().slice(0, 32);
     const rawHash = String(d?.phone_hash ?? d?.phoneHash ?? '').trim().toLowerCase();
     const phoneHash = HEX64_RE.test(rawHash) ? rawHash : '';
@@ -500,7 +588,8 @@ export function createRelayRouter(): express.Router {
     if (await tryProxyJson(req, res, '/members')) return;
     const members = Array.from(membersMap.values())
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, 200);
+      .slice(0, 200)
+      .map(({ phone_hash: _ph, inviter_id: _inv, ...pub }) => pub);
     res.json({ members });
   });
 
@@ -542,9 +631,13 @@ export function createRelayRouter(): express.Router {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15_000);
         try {
+          const mediaHeaders: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+          if (typeof req.headers.authorization === 'string' && req.headers.authorization.trim()) {
+            mediaHeaders['Authorization'] = req.headers.authorization.trim();
+          }
           const resp = await fetch(`${baseUrl}/media`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/octet-stream' },
+            headers: mediaHeaders,
             body: new Uint8Array(bodyBuf),
             signal: controller.signal,
           });
@@ -561,6 +654,7 @@ export function createRelayRouter(): express.Router {
         }
       }
 
+      if (!verifyAnyRegisteredDevice(req, res)) return;
       sweepExpiredLocalMedia();
       const fid = crypto.randomBytes(16).toString('hex');
       const targetPath = resolveSafeMediaPath(fid);
@@ -626,8 +720,12 @@ export function createRelayRouter(): express.Router {
     }
     res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     if (fname) {
-      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(fname)}`);
+      const disp = mime === 'application/octet-stream' ? 'attachment' : 'inline';
+      res.setHeader('Content-Disposition', `${disp}; filename*=UTF-8''${encodeURIComponent(fname)}`);
+    } else if (mime === 'application/octet-stream') {
+      res.setHeader('Content-Disposition', `attachment; filename="${rawFid}.bin"`);
     }
     res.sendFile(targetPath);
   });

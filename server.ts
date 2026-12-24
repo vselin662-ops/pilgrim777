@@ -469,10 +469,6 @@ async function handleStudioTts(req: express.Request, res: express.Response) {
     return;
   }
 
-  const speakerLabel =
-    typeof body?.speakerName === 'string' && body.speakerName.trim()
-      ? body.speakerName.trim().slice(0, 48)
-      : 'Hero';
   const voice =
     typeof body?.voiceActor === 'string' && ALLOWED_VOICE_ACTORS.has(body.voiceActor)
       ? body.voiceActor
@@ -486,15 +482,14 @@ async function handleStudioTts(req: express.Request, res: express.Response) {
 
   try {
     const interaction = await audioAi.interactions.create({
-      model: 'gemini-3.8-flash-tts',
+      model: 'gemini-3.8-flash-lite-tts',
       input: [
         {
           type: 'text',
-          text: `${speakerLabel}: ${rawText}`,
+          text: rawText,
           annotations: [
             {
               type: 'speech_metadata',
-              speaker: speakerLabel,
               style: styleHint,
             },
           ],
@@ -502,15 +497,14 @@ async function handleStudioTts(req: express.Request, res: express.Response) {
       ],
       response_format: { type: 'audio' },
       generation_config: {
-        speech_config: {
-          speakers: [
-            {
-              speaker: speakerLabel,
-              voice,
-            },
-          ],
-        },
+        speech_config: [
+          {
+            language: lang === 'en' ? 'en-US' : 'ru-RU',
+            voice,
+          },
+        ],
       },
+      store: false,
     });
 
     const audio = interaction.output_audio;
@@ -629,6 +623,241 @@ async function handleStudioPolishShot(req: express.Request, res: express.Respons
         lang === 'en'
           ? 'Could not polish shot right now.'
           : 'Не удалось усилить шот. Попробуйте повторить.',
+    });
+  }
+}
+
+const MENTOR_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    stageNumber: { type: 'integer' },
+    stageTitle: { type: 'string' },
+    guidance: { type: 'string' },
+    whyItHelps: { type: 'string' },
+    improvedPrompt: { type: 'string' },
+    recommendedModelId: { type: 'string' },
+    recommendedModelReason: { type: 'string' },
+    nextActionLabel: { type: 'string' },
+    nextActionKind: {
+      type: 'string',
+      enum: ['apply_prompt', 'switch_model', 'upload_frame', 'set_ratio', 'generate', 'none'],
+    },
+    suggestedRatio: { type: 'string', enum: ['16:9', '9:16', '2.39:1', '1:1'] },
+    checklist: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    quickReplies: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+  },
+  required: [
+    'stageNumber',
+    'stageTitle',
+    'guidance',
+    'whyItHelps',
+    'improvedPrompt',
+    'recommendedModelId',
+    'recommendedModelReason',
+    'nextActionLabel',
+    'nextActionKind',
+    'checklist',
+    'quickReplies',
+  ],
+} as const;
+
+async function handleStudioMentor(req: express.Request, res: express.Response) {
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      ok: false,
+      error: 'ИИ-наставник временно недоступен: GEMINI_API_KEY не настроен на сервере.',
+    });
+    return;
+  }
+
+  const body = req.body as {
+    lang?: unknown;
+    message?: unknown;
+    history?: unknown;
+    state?: {
+      category?: string;
+      mode?: string;
+      modelId?: string;
+      modelName?: string;
+      prompt?: string;
+      aspectRatio?: string;
+      durationSec?: number;
+      cameraMove?: string;
+      hasStartFrame?: boolean;
+      hasEndFrame?: boolean;
+      hasResult?: boolean;
+      historyCount?: number;
+      gpuConnected?: boolean;
+    };
+  };
+
+  const lang: AppLanguage = body?.lang === 'en' ? 'en' : 'ru';
+  const userMessage = typeof body?.message === 'string' ? body.message.trim().slice(0, 1500) : '';
+  const history = Array.isArray(body?.history)
+    ? body.history
+        .filter(
+          (item): item is { role: 'user' | 'mentor'; text: string } =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            ((item as { role?: string }).role === 'user' || (item as { role?: string }).role === 'mentor') &&
+            typeof (item as { text?: string }).text === 'string'
+        )
+        .slice(-8)
+    : [];
+  const state = body?.state ?? {};
+
+  const allowedModelIds = [
+    'veo-3-1',
+    'wan-2-2-open',
+    'wan-2-1-gpu',
+    'seedance-2-6',
+    'seedance-2-5-flash',
+    'seedance-2-0-mini',
+    'runway-gen-4',
+    'runway-act-two',
+    'kling-2-1',
+    'kling-motion-2-6',
+    'luma-ray-3-2',
+    'ltx-2-5',
+    'minimax-h3-max',
+    'gemini-omni-flash',
+    'flux-1-gpu',
+    'flux-2-pro',
+    'nano-banana-3',
+    'gpt-image-2-6',
+    'krea-2-5-pro',
+    'ideogram-3',
+    'recraft-v3',
+    'qwen-image-2',
+    'seedream-5-pro',
+    'gemini-tts',
+    'elevenlabs-48k',
+    'suno-v6',
+    'lyria-4',
+    'hunyuan-foley',
+    'mirelo-atmos',
+    'whisper-stt',
+    'topaz-4k',
+    'recraft-clarity',
+    'seedvr-2',
+    'beeble-switchlight',
+    'bg-cleaner',
+    'gemini-helium-script',
+    'film-crew-qc',
+    'screenplay-pack',
+  ];
+
+  const sys =
+    lang === 'en'
+      ? `You are a calm, practical, senior Film & AI Creation Mentor guiding the user step-by-step inside ONE studio window.
+Speak in plain, encouraging English. No robotic jargon, no hype, no filler.
+Analyze the user's CURRENT studio state (category, mode, selected model, prompt, aspect ratio, attached frames, history).
+Tell them clearly:
+1. Exactly what stage they are on (1=Idea & Goal, 2=Model & Format, 3=Prompt & Frames, 4=Generate & Polish).
+2. One concrete next action to take right now and why it dramatically improves quality or saves cost.
+3. If they have a draft prompt (or asked to write/improve one), return a vivid, cinema-ready improvedPrompt with real physical lighting, lens/framing, single clean camera move, and subject consistency locks. Never write placeholders.
+4. Pick recommendedModelId ONLY from this exact list: ${allowedModelIds.join(', ')}. Leave empty string "" if the current model is already the best choice.
+5. Keep guidance concise (2-4 short sentences), checklist to 3 crisp steps, and quickReplies to 2-3 short follow-up buttons.`
+      : `Ты — спокойный, опытный и понятный ИИ-наставник по созданию видео, фото, звука и сценариев внутри единого окна студии «АИ НА ГРАНИ».
+Пиши простым живым русским языком, без зауми, без воды и без пафоса. Пользователь часто работает с телефона — отвечай ёмко и по делу.
+Посмотри на ТЕКУЩЕЕ состояние студии пользователя (категория, режим, выбранная модель, текст промпта, формат 16:9/9:16, прикреплены ли фото, есть ли результат).
+Дай точный разбор:
+1. На каком он этапе: 1 — Идея и цель, 2 — Выбор модели и формата, 3 — Кадр и промпт, 4 — Запуск и улучшение.
+2. Конкретное следующее действие прямо сейчас (2–4 коротких предложения) и коротко почему это улучшит результат или сэкономит бюджет.
+3. В improvedPrompt всегда отдавай готовый, сильный промпт (свет, оптика/план, одно движение камеры, детали внешности/фактуры), который можно сразу применить в 1 клик. Если это категория audio — верни чистую, выразительную реплику или описание звука.
+4. recommendedModelId выбирай ТОЛЬКО из списка: ${allowedModelIds.join(', ')}. Если текущая модель уже оптимальна — верни пустую строку "".
+5. checklist — 3 коротких понятных пункта (что проверить перед запуском).
+6. quickReplies — 2–3 коротких кнопки-вопроса, которые пользователь может нажать следующим шагом.`;
+
+  const contextLines = [
+    `Current studio state: ${JSON.stringify(state)}`,
+    history.length > 0
+      ? `Recent dialogue:\n${history.map((h) => `${h.role === 'user' ? 'User' : 'Mentor'}: ${h.text}`).join('\n')}`
+      : '',
+    userMessage
+      ? `User question / request: ${userMessage}`
+      : lang === 'en'
+        ? 'Review my current studio setup and tell me the exact next step to get the best result.'
+        : 'Оцени мою текущую настройку в студии и подскажи точный следующий шаг для лучшего результата.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  try {
+    const advice = await runInteractionJson<{
+      stageNumber: number;
+      stageTitle: string;
+      guidance: string;
+      whyItHelps: string;
+      improvedPrompt: string;
+      recommendedModelId: string;
+      recommendedModelReason: string;
+      nextActionLabel: string;
+      nextActionKind: 'apply_prompt' | 'switch_model' | 'upload_frame' | 'set_ratio' | 'generate' | 'none';
+      suggestedRatio?: '16:9' | '9:16' | '2.39:1' | '1:1';
+      checklist: string[];
+      quickReplies: string[];
+    }>({
+      ai,
+      systemInstruction: sys,
+      input: contextLines,
+      schema: MENTOR_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
+      thinkingLevel: 'low',
+    });
+
+    const cleanModelId = allowedModelIds.includes(advice.recommendedModelId)
+      ? advice.recommendedModelId
+      : '';
+
+    res.json({
+      ok: true,
+      mentor: {
+        ...advice,
+        stageNumber: Math.max(1, Math.min(4, Number(advice.stageNumber) || 1)),
+        recommendedModelId: cleanModelId,
+        checklist: Array.isArray(advice.checklist) ? advice.checklist.slice(0, 4) : [],
+        quickReplies: Array.isArray(advice.quickReplies) ? advice.quickReplies.slice(0, 3) : [],
+      },
+    });
+  } catch (err: unknown) {
+    const statusCode =
+      typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
+        ? err.status
+        : 500;
+    console.error('[studio/mentor] Gemini error:', statusCode, err);
+    if (statusCode === 400 || statusCode === 403) {
+      res.status(statusCode).json({
+        ok: false,
+        error:
+          lang === 'en'
+            ? 'AI authorization error. Check GEMINI_API_KEY in Settings → Secrets.'
+            : 'Ошибка авторизации ИИ. Проверьте ключ GEMINI_API_KEY в Settings → Secrets.',
+      });
+      return;
+    }
+    if (statusCode === 429) {
+      res.status(429).json({
+        ok: false,
+        error:
+          lang === 'en'
+            ? 'Too many requests to mentor. Wait a few seconds and retry.'
+            : 'Слишком много запросов к наставнику. Подождите пару секунд и повторите.',
+      });
+      return;
+    }
+    res.status(502).json({
+      ok: false,
+      error:
+        lang === 'en'
+          ? 'Could not reach AI Mentor right now. Please try again.'
+          : 'ИИ-наставник временно не ответил. Попробуйте ещё раз.',
     });
   }
 }
@@ -1001,6 +1230,8 @@ async function startServer() {
   app.post('/relay/studio/tts', handleStudioTts);
   app.post('/api/studio/polish-shot', handleStudioPolishShot);
   app.post('/relay/studio/polish-shot', handleStudioPolishShot);
+  app.post('/api/studio/mentor', handleStudioMentor);
+  app.post('/relay/studio/mentor', handleStudioMentor);
 
   app.get('/api/gpu/status', handleGpuStatus);
   app.get('/relay/gpu/status', handleGpuStatus);

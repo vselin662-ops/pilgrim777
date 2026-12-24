@@ -30,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
 
 class MainActivity : Activity() {
@@ -53,6 +54,7 @@ class MainActivity : Activity() {
         const val KEY_BYPASS_PACKAGES = "bypass_packages"
         const val KEY_KILL_SWITCH = "kill_switch"
         const val KEY_MESSENGER_ID = "messenger_crypto_id"
+        const val KEY_MESSENGER_TOKEN = "messenger_device_token"
     }
 
     private lateinit var webView: WebView
@@ -142,6 +144,23 @@ class MainActivity : Activity() {
         return generated
     }
 
+    private fun resolveOrCreateDeviceToken(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_MESSENGER_TOKEN, null)?.trim().orEmpty()
+        if (saved.length == 64 && saved.all { it in '0'..'9' || it in 'a'..'f' }) {
+            return saved
+        }
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        val token = buildString(64) {
+            for (b in bytes) {
+                append(String.format("%02x", b))
+            }
+        }
+        prefs.edit().putString(KEY_MESSENGER_TOKEN, token).apply()
+        return token
+    }
+
     private fun hasAndroidMediaPermissions(resources: Array<String>): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val needAudio = resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
@@ -175,6 +194,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val myCryptoId = resolveOrCreateMessengerId()
+        val myDeviceToken = resolveOrCreateDeviceToken()
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#080A0F"))
@@ -183,10 +203,10 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
             addJavascriptInterface(Bridge(), "PiligrimNative")
-            addJavascriptInterface(MessengerBridge(myCryptoId), "PiligrimMessenger")
+            addJavascriptInterface(MessengerBridge(myCryptoId, myDeviceToken), "PiligrimMessenger")
 
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
@@ -276,9 +296,28 @@ class MainActivity : Activity() {
                         encoding,
                         200,
                         "OK",
-                        mapOf("Access-Control-Allow-Origin" to "*"),
+                        mapOf("Access-Control-Allow-Origin" to "https://$ASSET_HOST"),
                         stream
                     )
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return true
+                    val scheme = uri.scheme?.lowercase().orEmpty()
+                    if (uri.host == ASSET_HOST && scheme == "https") {
+                        return false
+                    }
+                    if (scheme == "https" || scheme == "http" || scheme == "mailto" || scheme == "tel") {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Throwable) {
+                            // No browser available
+                        }
+                    }
+                    return true
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -540,9 +579,15 @@ class MainActivity : Activity() {
         }
     }
 
-    inner class MessengerBridge(private val myCryptoId: String) {
+    inner class MessengerBridge(
+        private val myCryptoId: String,
+        private val myDeviceToken: String
+    ) {
         @JavascriptInterface
         fun getMyId(): String = myCryptoId
+
+        @JavascriptInterface
+        fun getDeviceToken(): String = myDeviceToken
 
         @JavascriptInterface
         fun send(toId: String, text: String) {
@@ -560,6 +605,7 @@ class MainActivity : Activity() {
                         readTimeout = 4000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        setRequestProperty("Authorization", "Bearer $myDeviceToken")
                     }
                     val body = JSONObject().apply {
                         put("from", myCryptoId)
@@ -593,9 +639,10 @@ class MainActivity : Activity() {
                             requestMethod = "GET"
                             connectTimeout = 4000
                             readTimeout = 4000
+                            setRequestProperty("Authorization", "Bearer $myDeviceToken")
                         }
                         if (conn.responseCode == 200) {
-                            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            val raw = conn.inputStream.bufferedReader(Charsets.UTF-8).use { it.readText() }
                             val root = JSONObject(raw)
                             val items = root.optJSONArray("items")
                             if (items != null) {

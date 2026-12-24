@@ -26,6 +26,8 @@ interface StudioDirectorHubProps {
   onOpenReadyImport: () => void;
   onOpenProject: (projectId: string) => void;
   onDeleteProject: (projectId: string) => void;
+  initialShowProjects?: boolean;
+  onBackToAggregator?: () => void;
 }
 
 export function StudioDirectorHub({
@@ -36,10 +38,12 @@ export function StudioDirectorHub({
   onOpenReadyImport,
   onOpenProject,
   onDeleteProject,
+  initialShowProjects = false,
+  onBackToAggregator,
 }: StudioDirectorHubProps) {
   const isEn = lang === 'en';
   const [idea, setIdea] = useState('');
-  const [showProjects, setShowProjects] = useState(false);
+  const [showProjects, setShowProjects] = useState(initialShowProjects);
 
   const voice = useVoiceDictation(lang, (finalChunk) => {
     setIdea((prev) => (prev.trim() ? `${prev.trim()} ${finalChunk}` : finalChunk));
@@ -99,7 +103,13 @@ export function StudioDirectorHub({
           <div className="space-y-1.5">
             <button
               type="button"
-              onClick={() => setShowProjects(false)}
+              onClick={() => {
+                if (onBackToAggregator) {
+                  onBackToAggregator();
+                } else {
+                  setShowProjects(false);
+                }
+              }}
               className="text-xs font-medium text-[#C8B99B] hover:text-[#FFF3D6] transition-colors cursor-pointer"
             >
               {isEn ? '← Back to NA GRANI AI' : '← Назад в АИ НА ГРАНИ'}
@@ -126,7 +136,13 @@ export function StudioDirectorHub({
             </p>
             <button
               type="button"
-              onClick={() => setShowProjects(false)}
+              onClick={() => {
+                if (onBackToAggregator) {
+                  onBackToAggregator();
+                } else {
+                  setShowProjects(false);
+                }
+              }}
               className="min-h-[42px] px-5 rounded-xl border border-white/[0.14] text-sm text-[#F4EFE6] hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               {isEn ? 'Create First Project' : 'Создать первый проект'}

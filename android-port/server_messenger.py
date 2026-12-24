@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import os
 import re
 import time
@@ -13,6 +15,15 @@ MAX_MEDIA_BYTES = 25 * 1024 * 1024
 MEDIA_TTL_SEC = 24 * 3600
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 HEX32_RE = re.compile(r"^[0-9a-f]{32}$")
+TOKEN_RE = re.compile(r"^[0-9a-f]{64}$")
+ALLOWED_ORIGIN_EXACT = {
+    "https://selin777ru.duckdns.org",
+    "https://appassets.androidplatform.net",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+}
+ALLOWED_ORIGIN_RUN_APP = re.compile(r"^https://[a-z0-9-]+\.run\.app$")
+RATE_BUCKETS = {}
 
 os.makedirs(os.path.dirname(DB), exist_ok=True)
 os.makedirs(MEDIA, exist_ok=True)
@@ -74,6 +85,11 @@ CREATE TABLE IF NOT EXISTS stream_chat (
     time_label TEXT DEFAULT '',
     created_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS device_tokens (
+    uid TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
 """)
 for col_sql in (
     "ALTER TABLE users ADD COLUMN handle TEXT DEFAULT ''",
@@ -97,15 +113,85 @@ def active_viewer_count(stream_id: str, fallback: int = 1) -> int:
     return max(fallback, len(alive))
 
 
+def is_origin_allowed(origin: str) -> bool:
+    if not origin:
+        return False
+    return origin in ALLOWED_ORIGIN_EXACT or bool(ALLOWED_ORIGIN_RUN_APP.fullmatch(origin))
+
+
+def extract_bearer_token(req) -> str:
+    auth = req.headers.get("Authorization", "").strip()
+    if auth.lower().startswith("bearer "):
+        tok = auth[7:].strip().lower()
+        if TOKEN_RE.fullmatch(tok):
+            return tok
+    return ""
+
+
+def hash_device_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def verify_or_bind_uid(req, uid: str):
+    """Returns (ok, error_response). Binds device token hash to uid on first claim (TOFU) and verifies on all subsequent calls."""
+    token = extract_bearer_token(req)
+    if not token:
+        return False, web.json_response({"ok": False, "error": "auth_required"}, status=401)
+    token_hash = hash_device_token(token)
+    row = conn.execute("SELECT token_hash FROM device_tokens WHERE uid=?", (uid,)).fetchone()
+    if row is None:
+        conn.execute(
+            "INSERT OR IGNORE INTO device_tokens(uid, token_hash, created_at) VALUES (?, ?, ?)",
+            (uid, token_hash, int(time.time())),
+        )
+        conn.commit()
+        row = conn.execute("SELECT token_hash FROM device_tokens WHERE uid=?", (uid,)).fetchone()
+    if row is None or not hmac.compare_digest(row[0], token_hash):
+        return False, web.json_response({"ok": False, "error": "forbidden"}, status=403)
+    return True, None
+
+
+def verify_any_registered_device(req):
+    token = extract_bearer_token(req)
+    if not token:
+        return False, web.json_response({"ok": False, "error": "auth_required"}, status=401)
+    token_hash = hash_device_token(token)
+    row = conn.execute("SELECT uid FROM device_tokens WHERE token_hash=? LIMIT 1", (token_hash,)).fetchone()
+    if row is None:
+        return False, web.json_response({"ok": False, "error": "auth_required"}, status=401)
+    return True, None
+
+
+def check_rate_limit(req, bucket: str, max_hits: int, window_sec: int = 60) -> bool:
+    ip = req.headers.get("X-Real-IP") or req.remote or "unknown"
+    key = (bucket, ip)
+    now = time.time()
+    hits = [t for t in RATE_BUCKETS.get(key, []) if now - t < window_sec]
+    if len(hits) >= max_hits:
+        RATE_BUCKETS[key] = hits
+        return False
+    hits.append(now)
+    RATE_BUCKETS[key] = hits
+    if len(RATE_BUCKETS) > 5000:
+        RATE_BUCKETS.clear()
+    return True
+
+
 @web.middleware
 async def cors_middleware(request, handler):
+    origin = request.headers.get("Origin", "").strip()
+    allowed = is_origin_allowed(origin)
     if request.method == "OPTIONS":
-        resp = web.Response(status=204)
+        resp = web.Response(status=204 if allowed or not origin else 403)
     else:
         resp = await handler(request)
-    resp.headers["Access-Control-Allow-Origin"] = "*"
+    if allowed:
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Vary"] = "Origin"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
     resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
 
 
@@ -182,7 +268,24 @@ async def health(req):
     return web.json_response({"ok": True, "service": "piligrim-messenger-relay"})
 
 
+async def register_device(req):
+    if not check_rate_limit(req, "auth_register", 20, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    uid = str(d.get("uid", "")).strip()[:64]
+    if not uid:
+        return web.json_response({"ok": False, "error": "missing_uid"}, status=400)
+    ok, err = verify_or_bind_uid(req, uid)
+    if not ok:
+        return err
+    return web.json_response({"ok": True, "uid": uid})
+
+
 async def send_msg(req):
+    if not check_rate_limit(req, "send", 120, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
@@ -192,6 +295,9 @@ async def send_msg(req):
     blob = str(d.get("blob", ""))
     if not to_id or not from_id or not blob:
         return web.json_response({"ok": False, "error": "missing_fields"}, status=400)
+    ok, err = verify_or_bind_uid(req, from_id)
+    if not ok:
+        return err
     if len(blob) > MAX_BLOB_LEN:
         return web.json_response({"ok": False, "error": "payload_too_large"}, status=413)
     conn.execute(
@@ -209,9 +315,12 @@ async def send_msg(req):
 
 
 async def poll_msg(req):
-    uid = req.query.get("uid", "").strip()
+    uid = req.query.get("uid", "").strip()[:64]
     if not uid:
-        return web.json_response({"items": []})
+        return web.json_response({"ok": False, "error": "missing_uid"}, status=400)
+    ok, err = verify_or_bind_uid(req, uid)
+    if not ok:
+        return err
     rows = conn.execute(
         "SELECT id, from_id, kind, blob, ts FROM queue WHERE to_id=? ORDER BY id ASC",
         (uid,),
@@ -226,6 +335,8 @@ async def poll_msg(req):
 
 
 async def post_general(req):
+    if not check_rate_limit(req, "general", 60, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
@@ -234,6 +345,9 @@ async def post_general(req):
     blob = str(d.get("blob", ""))
     if not from_id or not blob:
         return web.json_response({"ok": False, "error": "missing_fields"}, status=400)
+    ok, err = verify_or_bind_uid(req, from_id)
+    if not ok:
+        return err
     if len(blob) > MAX_BLOB_LEN:
         return web.json_response({"ok": False, "error": "payload_too_large"}, status=413)
     cur = conn.execute(
@@ -281,8 +395,15 @@ async def upsert_stream(req):
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
     sid = str(d.get("id", "")).strip()[:64]
-    if not sid:
-        return web.json_response({"ok": False}, status=400)
+    host_id = str(d.get("hostId", "")).strip()[:64]
+    if not sid or not host_id:
+        return web.json_response({"ok": False, "error": "missing_fields"}, status=400)
+    ok, err = verify_or_bind_uid(req, host_id)
+    if not ok:
+        return err
+    existing = conn.execute("SELECT host_id FROM live_streams WHERE stream_id=?", (sid,)).fetchone()
+    if existing is not None and existing[0] and existing[0] != host_id:
+        return web.json_response({"ok": False, "error": "forbidden"}, status=403)
     now_ms = int(time.time() * 1000)
     status = str(d.get("status", "live"))
     if status != "live":
@@ -297,13 +418,13 @@ async def upsert_stream(req):
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             sid,
-            str(d.get("hostId", "")),
-            str(d.get("hostName", "Пилигрим")),
-            str(d.get("churchName", "")),
-            str(d.get("title", "Прямой эфир")),
-            str(d.get("topic", "")),
-            str(d.get("mode", "webrtc")),
-            str(d.get("streamUrl", "") or ""),
+            host_id,
+            str(d.get("hostName", "Пилигрим"))[:80],
+            str(d.get("churchName", ""))[:120],
+            str(d.get("title", "Прямой эфир"))[:160],
+            str(d.get("topic", ""))[:200],
+            str(d.get("mode", "webrtc"))[:24],
+            str(d.get("streamUrl", "") or "")[:512],
             int(d.get("startedAt", now_ms)),
             now_ms,
             max(1, int(d.get("viewersCount", 1))),
@@ -361,10 +482,18 @@ async def stream_viewer_action(req):
 
 
 async def post_stream_chat(req):
+    if not check_rate_limit(req, "stream_chat", 90, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     sid = req.match_info["sid"][:64]
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    sender_id = str(d.get("senderId", "")).strip()[:64]
+    if not sender_id:
+        return web.json_response({"ok": False, "error": "missing_sender"}, status=400)
+    ok, err = verify_or_bind_uid(req, sender_id)
+    if not ok:
+        return err
     mid = str(d.get("id", uuid.uuid4().hex))[:64]
     now_ms = int(time.time() * 1000)
     conn.execute(
@@ -374,13 +503,13 @@ async def post_stream_chat(req):
         (
             mid,
             sid,
-            str(d.get("senderId", "")),
-            str(d.get("senderName", "Пилигрим")),
-            str(d.get("kind", "text")),
-            str(d.get("text", "")),
-            str(d.get("giftTitle", "") or ""),
+            sender_id,
+            str(d.get("senderName", "Пилигрим"))[:80],
+            str(d.get("kind", "text"))[:24],
+            str(d.get("text", ""))[:2000],
+            str(d.get("giftTitle", "") or "")[:80],
             int(d.get("giftAmountRub", 0) or 0),
-            str(d.get("time", "")),
+            str(d.get("time", ""))[:24],
             now_ms,
         ),
     )
@@ -428,6 +557,9 @@ async def upsert_profile(req):
     uid = str(d.get("uid", "")).strip()[:64]
     if not uid:
         return web.json_response({"ok": False}, status=400)
+    ok, err = verify_or_bind_uid(req, uid)
+    if not ok:
+        return err
     raw_handle = str(d.get("handle", "")).strip().lstrip("@").lower()[:32]
     raw_hash = str(d.get("phone_hash", "") or d.get("phoneHash", "")).strip().lower()
     phone_hash = raw_hash if HEX64_RE.fullmatch(raw_hash) else ""
@@ -517,8 +649,7 @@ def safe_media_mime(raw_mime: str) -> str:
     if (
         cleaned.startswith("audio/")
         or cleaned.startswith("video/")
-        or cleaned.startswith("image/")
-        or cleaned in ("application/pdf", "application/zip")
+        or cleaned in ("image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf", "application/zip")
     ):
         return cleaned
     return "application/octet-stream"
@@ -541,6 +672,11 @@ async def ice_config(req):
 
 
 async def up_media(req):
+    if not check_rate_limit(req, "media", 20, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    ok, err = verify_any_registered_device(req)
+    if not ok:
+        return err
     sweep_expired_media()
     data = await req.read()
     if not data:
@@ -562,9 +698,15 @@ async def dl_media(req):
         return web.Response(status=404)
     mime = safe_media_mime(req.query.get("mime", ""))
     raw_name = re.sub(r'[\r\n"\\/]+', "_", req.query.get("name", "")).strip()[:120]
-    headers = {"Cache-Control": "public, max-age=3600"}
+    disposition = "inline" if mime != "application/octet-stream" else "attachment"
+    headers = {
+        "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+    }
     if raw_name:
-        headers["Content-Disposition"] = f'inline; filename="{raw_name}"'
+        headers["Content-Disposition"] = f'{disposition}; filename="{raw_name}"'
+    elif disposition == "attachment":
+        headers["Content-Disposition"] = f'attachment; filename="{fid}.bin"'
     if mime == "application/octet-stream":
         return web.FileResponse(p, headers=headers)
     with open(p, "rb") as fh:
@@ -639,6 +781,7 @@ app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares
 app.router.add_get("/", index_page)
 app.router.add_get("/health", health)
 app.router.add_get("/ice", ice_config)
+app.router.add_post("/auth/register", register_device)
 app.router.add_post("/send", send_msg)
 app.router.add_get("/poll", poll_msg)
 app.router.add_post("/general", post_general)

@@ -11,6 +11,7 @@ import type {
 
 export interface PiligrimMessengerBridge {
   getMyId: () => string;
+  getDeviceToken?: () => string;
   sendMessage?: (toId: string, text: string) => void;
   send?: (toId: string, text: string) => void;
   startPolling?: () => void;
@@ -50,13 +51,43 @@ export function isNativeMessengerAvailable(): boolean {
   );
 }
 
+let inMemoryWebSession: { uid: string; token: string } | null = null;
+let inMemoryDeviceToken: string | null = null;
+
+function randomHex(byteCount: number): string {
+  const bytes = new Uint8Array(byteCount);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    throw new Error('Secure random generator unavailable');
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function generateLocalCryptoId(): string {
   const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
   let out = 'PLN-';
-  for (let i = 0; i < 8; i++) {
-    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  for (let i = 0; i < bytes.length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
   }
   return out;
+}
+
+export function resolveDeviceAuthToken(): string {
+  try {
+    const nativeTok = window.PiligrimMessenger?.getDeviceToken?.();
+    if (typeof nativeTok === 'string' && /^[0-9a-f]{64}$/i.test(nativeTok.trim())) {
+      return nativeTok.trim().toLowerCase();
+    }
+  } catch {
+    // Web fallback below
+  }
+  if (!inMemoryDeviceToken) {
+    inMemoryDeviceToken = randomHex(32);
+  }
+  return inMemoryDeviceToken;
 }
 
 export function resolveMyCryptoId(): string {
@@ -69,14 +100,21 @@ export function resolveMyCryptoId(): string {
     // Fallback below when outside Android WebView
   }
 
+  if (!inMemoryWebSession) {
+    inMemoryWebSession = {
+      uid: generateLocalCryptoId(),
+      token: resolveDeviceAuthToken(),
+    };
+  }
+  return inMemoryWebSession.uid;
+}
+
+export function getAuthHeaders(): Record<string, string> {
   try {
-    const saved = window.localStorage.getItem(LOCAL_USER_ID_KEY);
-    if (saved && saved.trim().length > 0) return saved.trim();
-    const created = generateLocalCryptoId();
-    window.localStorage.setItem(LOCAL_USER_ID_KEY, created);
-    return created;
+    const token = resolveDeviceAuthToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {
-    return 'PLN-7F3A92C1';
+    return {};
   }
 }
 
@@ -134,7 +172,10 @@ export async function uploadRelayMedia(blob: Blob): Promise<string | null> {
     `${MESSENGER_RELAY_BASE_URL}/media`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        ...getAuthHeaders(),
+      },
       body: blob,
     },
     18_000
@@ -171,6 +212,7 @@ export async function dispatchEncryptedMessage(
   // Prefer direct HTTP POST so we know actual relay delivery status; fall back to native bridge if fetch fails
   const resp = await fetchWithTimeout(`${MESSENGER_RELAY_BASE_URL}/send`, {
     method: 'POST',
+    headers: getAuthHeaders(),
     body: JSON.stringify({
       from: fromId,
       to: toId,
@@ -240,6 +282,7 @@ export async function sendGeneralChatRelay(
 
   const resp = await fetchWithTimeout(`${MESSENGER_RELAY_BASE_URL}/general`, {
     method: 'POST',
+    headers: getAuthHeaders(),
     body: JSON.stringify({
       from: fromId,
       kind: 'general',
@@ -297,7 +340,8 @@ export async function pollRelayMessagesWithStatus(myId: string): Promise<{
   items: Array<{ fromId: string; text: string }>;
 }> {
   const resp = await fetchWithTimeout(
-    `${MESSENGER_RELAY_BASE_URL}/poll?uid=${encodeURIComponent(myId)}`
+    `${MESSENGER_RELAY_BASE_URL}/poll?uid=${encodeURIComponent(myId)}`,
+    { headers: getAuthHeaders() }
   );
   if (!resp || !resp.ok) return { ok: false, items: [] };
   try {
@@ -526,6 +570,7 @@ export async function syncRelayProfile(profile: BelieverProfile): Promise<boolea
   const fullName = `${profile.firstName} ${profile.lastName}`.trim() || 'Участник';
   const resp = await fetchWithTimeout(`${MESSENGER_RELAY_BASE_URL}/profile`, {
     method: 'POST',
+    headers: getAuthHeaders(),
     body: JSON.stringify({
       // C++20 nagrani_relay & v4_ext.py compatible schema
       uid: profile.userId,

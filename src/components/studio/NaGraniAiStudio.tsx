@@ -71,6 +71,7 @@ import {
 } from '../../utils/cinemaExport';
 import { readAndCompressImage } from '../../utils/imageResize';
 import { useVoiceDictation } from '../../utils/studioVoice';
+import { AiAggregatorHub } from './AiAggregatorHub';
 import { FrameToFramePanel } from './FrameToFramePanel';
 import { FilmCrewDirector } from './FilmCrewDirector';
 import { ReadyPackageImporter } from './ReadyPackageImporter';
@@ -120,6 +121,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
   const [crewOpen, setCrewOpen] = useState(false);
   const [crewSeedPrompt, setCrewSeedPrompt] = useState('');
   const [readyImportOpen, setReadyImportOpen] = useState(false);
+  const [showClassicHub, setShowClassicHub] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
   const [shotAudioUrls, setShotAudioUrls] = useState<Record<string, string>>({});
   const [shotAudioBusyId, setShotAudioBusyId] = useState<string | null>(null);
@@ -488,10 +490,41 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
     setDirectorDraft((prev) => (prev.trim() ? `${prev.trim()} ${chunk}` : chunk));
   });
 
-  const handleStartProject = (mode: StudioMode, initialIdea: string) => {
-    const project = createProjectSkeleton(mode, initialIdea, lang);
+  const handleStartProject = (
+    mode: StudioMode,
+    initialIdea: string,
+    extras?: {
+      aspectRatio?: FilmAspectRatio;
+      durationSec?: number;
+      cameraMove?: CameraMove;
+      startFrameUrl?: string;
+      endFrameUrl?: string;
+      modelName?: string;
+    }
+  ) => {
+    const baseProject = createProjectSkeleton(mode, initialIdea, lang);
+    const project: FilmProject = extras
+      ? {
+          ...baseProject,
+          aspectRatio: extras.aspectRatio ?? baseProject.aspectRatio,
+          shots: baseProject.shots.map((sh, idx) =>
+            idx === 0
+              ? {
+                  ...sh,
+                  durationSec: extras.durationSec ?? sh.durationSec,
+                  cameraMove: extras.cameraMove ?? sh.cameraMove,
+                  startFrameUrl: extras.startFrameUrl ?? sh.startFrameUrl,
+                  endFrameUrl: extras.endFrameUrl ?? sh.endFrameUrl,
+                  recommendedModel: extras.modelName ?? sh.recommendedModel,
+                  visualPrompt: initialIdea || sh.visualPrompt,
+                }
+              : sh
+          ),
+        }
+      : baseProject;
     setProjects((prev) => [project, ...prev]);
     setActiveProjectId(project.id);
+    setShowClassicHub(false);
     setSelectedSceneId(project.acts[0]?.scenes[0]?.id ?? null);
     setSelectedShotId(project.shots[0]?.id ?? null);
     setTimelinePlaying(false);
@@ -555,8 +588,30 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
   }
 
   if (!activeProject) {
+    if (showClassicHub) {
+      return (
+        <StudioDirectorHub
+          lang={lang}
+          projects={projects}
+          onStartProject={handleStartProject}
+          onOpenCrew={(seed) => {
+            setCrewSeedPrompt(seed);
+            setCrewOpen(true);
+          }}
+          onOpenReadyImport={() => setReadyImportOpen(true)}
+          onOpenProject={(pid) => {
+            setShowClassicHub(false);
+            handleOpenProject(pid);
+          }}
+          onDeleteProject={handleDeleteProject}
+          initialShowProjects
+          onBackToAggregator={() => setShowClassicHub(false)}
+        />
+      );
+    }
+
     return (
-      <StudioDirectorHub
+      <AiAggregatorHub
         lang={lang}
         projects={projects}
         onStartProject={handleStartProject}
@@ -565,8 +620,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
           setCrewOpen(true);
         }}
         onOpenReadyImport={() => setReadyImportOpen(true)}
-        onOpenProject={handleOpenProject}
-        onDeleteProject={handleDeleteProject}
+        onOpenProjectsList={() => setShowClassicHub(true)}
       />
     );
   }
@@ -922,8 +976,8 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
   return (
     <div className="min-h-[calc(100dvh-3.5rem)] flex flex-col pb-24 lg:pb-0">
       {/* Minimal Project Top Strip */}
-      <header className="px-4 sm:px-6 lg:px-8 py-3.5 border-b border-white/[0.08] bg-[#070A12]/80 backdrop-blur-md flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      <header className="px-3.5 sm:px-6 lg:px-8 h-14 border-b border-white/[0.07] bg-[#070A12]/90 backdrop-blur-md flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={() => {
@@ -931,26 +985,27 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
               setTimelinePlaying(false);
               setActiveProjectId(null);
             }}
-            className="min-h-[38px] px-3 rounded-lg text-xs font-medium text-[#C8B99B] hover:text-[#FFF3D6] hover:bg-white/[0.05] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            aria-label={isEn ? 'Back to studio' : 'Назад'}
+            className="min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-medium text-[#C8B99B] hover:text-[#FFF3D6] hover:bg-white/[0.05] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{isEn ? 'Studio' : 'В студию'}</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">{isEn ? 'Studio' : 'В студию'}</span>
           </button>
-
-          <span className="h-5 w-px bg-white/[0.1] shrink-0" aria-hidden="true" />
 
           <input
             type="text"
             value={activeProject.title}
             onChange={(e) => updateProject((p) => ({ ...p, title: e.target.value }))}
             aria-label={isEn ? 'Project title' : 'Название проекта'}
-            className="bg-transparent font-luxury text-xl sm:text-2xl font-semibold text-[#F4EFE6] outline-none min-w-0 flex-1 truncate"
+            className="bg-transparent font-luxury text-lg sm:text-2xl font-medium text-[#F4EFE6] outline-none min-w-0 flex-1 truncate"
           />
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-[#9B9488] shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs text-[#9B9488] shrink-0">
           {toastText ? (
-            <span className="text-[#FFF3D6] font-medium whitespace-nowrap">{toastText}</span>
+            <span className="hidden sm:inline text-[#FFF3D6] font-medium whitespace-nowrap">
+              {toastText}
+            </span>
           ) : (
             <span className="hidden md:inline whitespace-nowrap tabular-nums">
               {modeLabel} · {activeProject.aspectRatio} · {activeProject.resolution ?? '4K'}
@@ -959,10 +1014,11 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
           <button
             type="button"
             onClick={() => setGpuModalOpen(true)}
-            className="min-h-[34px] px-3 rounded-lg bg-[#111726] hover:bg-[#192238] border border-white/[0.1] text-xs font-medium text-[#DFD8CA] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            aria-label={isEn ? 'My GPU' : 'Свой GPU'}
+            className="min-h-[36px] px-2.5 sm:px-3 rounded-lg hover:bg-white/[0.06] border border-white/[0.09] text-xs font-medium text-[#DFD8CA] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
-            <Cpu className="w-3.5 h-3.5 text-[#E7CFA2]" />
-            <span>{isEn ? 'Virtual GPU · -80%' : 'Видеокарта · -80%'}</span>
+            <Cpu className="w-3.5 h-3.5 text-[#D6B87C] shrink-0" />
+            <span className="hidden sm:inline">{isEn ? 'My GPU' : 'Свой GPU'}</span>
           </button>
           <button
             type="button"
@@ -972,13 +1028,11 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
               setCrewSeedPrompt('');
               setCrewOpen(true);
             }}
-            className="min-h-[34px] px-3 rounded-lg bg-[#141B2B] hover:bg-[#1E273D] border border-[#D6B87C]/30 text-xs font-medium text-[#E7CFA2] cursor-pointer whitespace-nowrap transition-colors"
+            className="min-h-[36px] px-2.5 sm:px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-xs font-medium text-[#E7CFA2] cursor-pointer whitespace-nowrap transition-colors"
           >
-            {isEn ? 'Film Crew · QC' : 'Кинокоманда · ОТК'}
+            <span className="sm:hidden">{isEn ? 'Crew' : 'Команда'}</span>
+            <span className="hidden sm:inline">{isEn ? 'Film Crew' : 'Кинокоманда'}</span>
           </button>
-          <span className="hidden sm:inline text-[#C8B99B] whitespace-nowrap">
-            {isEn ? 'Saved' : 'Сохранено'}
-          </span>
         </div>
       </header>
 

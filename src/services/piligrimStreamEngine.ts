@@ -2,6 +2,7 @@ import Hls from 'hls.js';
 import { RTC_CONFIG } from './piligrimCallEngine';
 import {
   dispatchEncryptedMessage,
+  getAuthHeaders,
   MESSENGER_RELAY_BASE_URL,
   sendGeneralChatRelay,
 } from './piligrimMessengerBridge';
@@ -359,6 +360,7 @@ export async function publishStreamSession(stream: LiveStreamSession): Promise<v
 
   await streamFetch('/streams', {
     method: 'POST',
+    headers: getAuthHeaders(),
     body: JSON.stringify(stream),
   });
 }
@@ -478,6 +480,7 @@ export async function postStreamChatRelay(msg: StreamChatMessage): Promise<void>
   });
   await streamFetch(`/streams/${encodeURIComponent(msg.streamId)}/chat`, {
     method: 'POST',
+    headers: getAuthHeaders(),
     body: JSON.stringify(msg),
   });
 }
