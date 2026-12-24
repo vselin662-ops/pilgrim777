@@ -10,6 +10,7 @@ import {
   CreditCard,
   Download,
   FileArchive,
+  Hexagon,
   Link2,
   MessageCircle,
   Mic,
@@ -78,21 +79,27 @@ import type {
   RtcSignalPayload,
   ScriptureSyncPayload,
   StickerItem,
+  StoryItem,
+  StoryTheme,
   StreamQualityPreset,
   StreamSignalPayload,
 } from '../../types/messenger';
 import { CardIssueView } from './CardIssueView';
 import { CustomStickerPicker, PilgrimStickerArt } from './CustomStickerPicker';
+import { HexVideoNoteBubble, HexVideoRecorderModal } from './HexVideoNote';
 import { MeetingCallStage } from './MeetingCallStage';
 import { NaGraniSplash } from './NaGraniSplash';
 import { ProfileSetupModal } from './ProfileSetupModal';
 import { RegistrationScreen } from './RegistrationScreen';
 import { ScriptureSyncModal } from './ScriptureSyncModal';
+import { StoriesBar } from './StoriesBar';
 import { StreamsFeedView } from './StreamsFeedView';
 import { StreamStageModal } from './StreamStageModal';
 
 const PROFILE_STORAGE_KEY = 'piligrim_believer_profile_v6';
 const CHAT_STORAGE_KEY = 'piligrim_general_chat_state_v6';
+const STORIES_STORAGE_KEY = 'piligrim_stories_v1';
+const STORIES_SEEN_KEY = 'piligrim_stories_seen_v1';
 const GENERAL_ROOM_ID = 'piligrim-general';
 const GENERAL_MEETING_ID = 'NGR-MAIN';
 const DM_ROOM_PREFIX = 'dm:';
@@ -280,6 +287,49 @@ export function MessengerHub({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceStreamRef = useRef<MediaStream | null>(null);
+
+  // Signature Hexagon Video Notes & 24h Hex Stories
+  const [hexVideoOpen, setHexVideoOpen] = useState(false);
+  const [stories, setStories] = useState<StoryItem[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(STORIES_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const now = Date.now();
+      return parsed.filter((s: StoryItem) => s && s.expiresAt > now).slice(0, 40);
+    } catch {
+      return [];
+    }
+  });
+  const [seenStoryIds, setSeenStoryIds] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(STORIES_SEEN_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(-120) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const now = Date.now();
+      const active = stories.filter((s) => s.expiresAt > now).slice(0, 40);
+      window.localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(active));
+    } catch {
+      // storage quota fallback
+    }
+  }, [stories]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORIES_SEEN_KEY, JSON.stringify(seenStoryIds.slice(-120)));
+    } catch {
+      // ignore
+    }
+  }, [seenStoryIds]);
 
   // Video Conferences, Contacts & Guest Links
   const [activeMeeting, setActiveMeeting] = useState<ActiveMeetingState | null>(null);
@@ -538,6 +588,18 @@ export function MessengerHub({
         return;
       }
 
+      if (envelope.kind === 'story_publish' && envelope.story) {
+        const incomingStory = envelope.story;
+        if (incomingStory.expiresAt > Date.now()) {
+          setStories((prev) =>
+            prev.some((s) => s.id === incomingStory.id)
+              ? prev
+              : [...prev, incomingStory].slice(-40)
+          );
+        }
+        return;
+      }
+
       registerPeerFromEnvelope(fromId, envelope.senderName);
 
       // Silent paired reading sync: updates shared passage & analogy without dropping messages into chat
@@ -577,9 +639,11 @@ export function MessengerHub({
               ? 'scripture_sync'
               : envelope.kind === 'voice'
                 ? 'voice'
-                : envelope.kind === 'media'
-                  ? 'media'
-                  : 'text',
+                : envelope.kind === 'hex_video'
+                  ? 'hex_video'
+                  : envelope.kind === 'media'
+                    ? 'media'
+                    : 'text',
         text: envelope.text ?? rawText,
         stickerId: envelope.stickerId,
         scriptureRef: envelope.scriptureRef,
@@ -715,6 +779,10 @@ export function MessengerHub({
 
   const handleFinishSplash = useCallback(() => {
     setSplashDone(true);
+  }, []);
+
+  const handleMarkStorySeen = useCallback((storyId: string) => {
+    setSeenStoryIds((prev) => (prev.includes(storyId) ? prev : [...prev, storyId].slice(-120)));
   }, []);
 
   if (!splashDone && !initialGuestCall) {
@@ -1103,6 +1171,120 @@ export function MessengerHub({
       setIsRecordingVoice(false);
       setVoiceSeconds(0);
     }
+  };
+
+  const handleSendHexVideo = async (blob: Blob, mimeType: string, durationSec: number) => {
+    setUploadingMedia(true);
+    try {
+      const uploadedId = await uploadRelayMedia(blob);
+      const localPreviewUrl =
+        typeof URL !== 'undefined' ? URL.createObjectURL(blob) : undefined;
+      if (!uploadedId) {
+        setNoticeBanner(
+          'Видео-шестигранник сохранён локально — сервер не принял файл, проверьте связь.'
+        );
+      }
+      const msg: ChatMessage = {
+        id: `hex-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        roomId: activeRoomId,
+        senderId: profile.userId,
+        senderName: myFullName,
+        kind: 'hex_video',
+        voiceDurationSec: durationSec,
+        voiceAudioDataUrl: localPreviewUrl,
+        voiceMediaFileId: uploadedId ?? undefined,
+        voiceMimeType: mimeType || 'video/webm',
+        text: `Видео-шестигранник · 0:${String(durationSec).padStart(2, '0')}`,
+        timestamp: nowTimeLabel(),
+        deliveredAck: Boolean(uploadedId),
+      };
+      await broadcastChatMessage(msg, {
+        kind: 'hex_video',
+        text: msg.text,
+        voiceDurationSec: durationSec,
+        voiceMediaFileId: uploadedId ?? undefined,
+        voiceMimeType: mimeType || 'video/webm',
+      });
+      setHexVideoOpen(false);
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const handlePublishStory = async (payload: {
+    mediaKind: 'photo' | 'video' | 'text';
+    caption?: string;
+    theme?: StoryTheme;
+    photoDataUrl?: string;
+    videoBlob?: File;
+  }) => {
+    let mediaFileId: string | undefined;
+    let mediaUrl: string | undefined = payload.photoDataUrl;
+    let mediaMimeType: string | undefined;
+
+    if (payload.mediaKind === 'video' && payload.videoBlob) {
+      mediaMimeType = payload.videoBlob.type || 'video/mp4';
+      const uploaded = await uploadRelayMedia(payload.videoBlob);
+      if (uploaded) {
+        mediaFileId = uploaded;
+      } else if (typeof URL !== 'undefined') {
+        mediaUrl = URL.createObjectURL(payload.videoBlob);
+      }
+    }
+
+    const now = Date.now();
+    const story: StoryItem = {
+      id: `st-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      authorId: profile.userId,
+      authorName: myFullName,
+      authorAvatarUrl: profile.avatarDataUrl,
+      mediaKind: payload.mediaKind,
+      mediaUrl,
+      mediaFileId,
+      mediaMimeType,
+      caption: payload.caption,
+      theme: payload.theme,
+      createdAt: now,
+      expiresAt: now + 24 * 3600_000,
+    };
+
+    setStories((prev) => [...prev.filter((s) => s.expiresAt > now), story].slice(-40));
+
+    // Broadcast compact story envelope to relay (skip oversized base64 images over relay)
+    const relayStory: StoryItem =
+      story.mediaKind === 'photo' && (story.mediaUrl?.length ?? 0) > 48_000
+        ? { ...story, mediaUrl: undefined }
+        : story;
+    if (relayStory.mediaKind !== 'photo' || relayStory.mediaUrl) {
+      const env = JSON.stringify({
+        kind: 'story_publish',
+        msgId: story.id,
+        chatScope: 'general',
+        senderName: myFullName,
+        story: relayStory,
+      });
+      await sendGeneralChatRelay(profile.userId, env);
+    }
+  };
+
+  const handleDeleteStory = (storyId: string) => {
+    setStories((prev) => prev.filter((s) => s.id !== storyId));
+  };
+
+  const handleReplyToStory = async (story: StoryItem, text: string) => {
+    const targetRoomId = dmRoomIdFor(story.authorId);
+    setDmRoomIds((prev) => (prev.includes(targetRoomId) ? prev : [targetRoomId, ...prev]));
+    const msg: ChatMessage = {
+      id: `str-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      roomId: targetRoomId,
+      senderId: profile.userId,
+      senderName: myFullName,
+      kind: 'text',
+      text: `Ответ на историю: ${text}`,
+      timestamp: nowTimeLabel(),
+      deliveredAck: true,
+    };
+    await broadcastChatMessage(msg, { kind: 'text', text: msg.text });
   };
 
   const handlePlayVoiceMessage = (msg: ChatMessage) => {
@@ -1798,6 +1980,25 @@ export function MessengerHub({
               </div>
             </header>
 
+            {/* 24h Hex-Framed Stories Bar */}
+            <StoriesBar
+              myUserId={profile.userId}
+              myName={myFullName}
+              myAvatarUrl={profile.avatarDataUrl}
+              stories={stories}
+              seenIds={seenStoryIds}
+              resolveVideoUrl={(st) =>
+                st.mediaUrl ||
+                (st.mediaFileId
+                  ? resolveRelayMediaUrl(st.mediaFileId, `story-${st.id}.mp4`, st.mediaMimeType)
+                  : undefined)
+              }
+              onPublishStory={handlePublishStory}
+              onMarkSeen={handleMarkStorySeen}
+              onDeleteStory={handleDeleteStory}
+              onReplyToStory={handleReplyToStory}
+            />
+
             {/* Mobile Chat Thread Switcher Bar (desktop uses persistent left column) */}
             <div className="lg:hidden px-3 sm:px-5 py-1.5 bg-[#0A0D14] border-b border-white/[0.06] flex items-center gap-2 overflow-x-auto shrink-0">
               <button
@@ -1999,6 +2200,42 @@ export function MessengerHub({
                                 )
                               : undefined)
                           : undefined;
+
+                        if (msg.kind === 'hex_video') {
+                          const hexSrc =
+                            msg.voiceAudioDataUrl ||
+                            (msg.voiceMediaFileId
+                              ? resolveRelayMediaUrl(
+                                  msg.voiceMediaFileId,
+                                  `hex-${msg.id}.webm`,
+                                  msg.voiceMimeType || 'video/webm'
+                                )
+                              : '');
+                          return (
+                            <div
+                              key={msg.id}
+                              className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} gap-1`}
+                            >
+                              {!isMine && (
+                                <span className="text-xs font-semibold text-[#C8B99B] px-1">
+                                  {msg.senderName}
+                                </span>
+                              )}
+                              {hexSrc ? (
+                                <HexVideoNoteBubble
+                                  src={hexSrc}
+                                  durationSec={msg.voiceDurationSec}
+                                  isMine={isMine}
+                                  label={msg.timestamp}
+                                />
+                              ) : (
+                                <span className="text-xs text-[#9B9488] px-2">
+                                  {msg.text} (файл недоступен)
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
 
                         return (
                           <div
@@ -2239,23 +2476,36 @@ export function MessengerHub({
                     <Send className="w-4 h-4" />
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleVoiceRecord()}
-                    aria-label={isRecordingVoice ? 'Остановить запись' : 'Голосовое сообщение'}
-                    className={`min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-full cursor-pointer transition-colors ${
-                      isRecordingVoice
-                        ? 'bg-rose-900/70 text-rose-100'
-                        : 'text-[#8C8881] hover:text-[#DFD8CA]'
-                    }`}
-                  >
-                    {isRecordingVoice ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                    {isRecordingVoice && (
-                      <span className="font-mono text-xs tabular-nums">
-                        0:{String(voiceSeconds).padStart(2, '0')}
-                      </span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {!isRecordingVoice && (
+                      <button
+                        type="button"
+                        onClick={() => setHexVideoOpen(true)}
+                        aria-label="Видео-шестигранник"
+                        title="Видео-шестигранник"
+                        className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#C8B99B] hover:text-[#FFF3D6] hover:bg-white/[0.05] cursor-pointer transition-colors"
+                      >
+                        <Hexagon className="w-5 h-5" />
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleVoiceRecord()}
+                      aria-label={isRecordingVoice ? 'Остановить запись' : 'Голосовое сообщение'}
+                      className={`min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-full cursor-pointer transition-colors ${
+                        isRecordingVoice
+                          ? 'bg-rose-900/70 text-rose-100'
+                          : 'text-[#8C8881] hover:text-[#DFD8CA]'
+                      }`}
+                    >
+                      {isRecordingVoice ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                      {isRecordingVoice && (
+                        <span className="font-mono text-xs tabular-nums">
+                          0:{String(voiceSeconds).padStart(2, '0')}
+                        </span>
+                      )}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -3080,6 +3330,13 @@ export function MessengerHub({
           </div>
         </div>
       )}
+
+      <HexVideoRecorderModal
+        open={hexVideoOpen}
+        uploading={uploadingMedia}
+        onClose={() => setHexVideoOpen(false)}
+        onSend={handleSendHexVideo}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -21,14 +21,18 @@ import {
 } from 'lucide-react';
 import { AmbassadorSupportSheet } from './components/AmbassadorSupportSheet';
 import { DoveFlight } from './components/DoveFlight';
-import { AiSpeakerView, CryptoRoadmapView } from './components/EcosystemViews';
 import { HexagonShaderButton } from './components/HexagonShaderButton';
-import { CardIssueView } from './components/messenger/CardIssueView';
-import { MessengerHub, type GuestCallEntry } from './components/messenger/MessengerHub';
+import type { GuestCallEntry } from './components/messenger/MessengerHub';
 import { PilgrimBackdrop } from './components/PilgrimBackdrop';
 import { SettingsView } from './components/SettingsView';
-import { NaGraniAiStudio } from './components/studio/NaGraniAiStudio';
 import { SubscriptionView } from './components/SubscriptionView';
+import {
+  INCLUDE_AI_STUDIO_BUNDLE,
+  INCLUDE_LEGACY_ECOSYSTEM_BUNDLE,
+  INCLUDE_MESSENGER_BUNDLE,
+  PROFILE_TITLES,
+  resolveAppProfile,
+} from './config/appProfile';
 import { pickNextVerseIndex, SYNODAL_VERSES } from './data/bibleVerses';
 import { getVerseStudy } from './data/verseDeepDives';
 import {
@@ -168,10 +172,60 @@ function readInitialGuestCall(): GuestCallEntry | null {
   }
 }
 
+const LazyMessengerHub = INCLUDE_MESSENGER_BUNDLE
+  ? lazy(() =>
+      import('./components/messenger/MessengerHub').then((m) => ({ default: m.MessengerHub }))
+    )
+  : null;
+
+const LazyNaGraniAiStudio = INCLUDE_AI_STUDIO_BUNDLE
+  ? lazy(() =>
+      import('./components/studio/NaGraniAiStudio').then((m) => ({ default: m.NaGraniAiStudio }))
+    )
+  : null;
+
+const LazyCardIssueView = INCLUDE_LEGACY_ECOSYSTEM_BUNDLE
+  ? lazy(() =>
+      import('./components/messenger/CardIssueView').then((m) => ({ default: m.CardIssueView }))
+    )
+  : null;
+
+const LazyAiSpeakerView = INCLUDE_LEGACY_ECOSYSTEM_BUNDLE
+  ? lazy(() =>
+      import('./components/EcosystemViews').then((m) => ({ default: m.AiSpeakerView }))
+    )
+  : null;
+
+const LazyCryptoRoadmapView = INCLUDE_LEGACY_ECOSYSTEM_BUNDLE
+  ? lazy(() =>
+      import('./components/EcosystemViews').then((m) => ({ default: m.CryptoRoadmapView }))
+    )
+  : null;
+
+function ModuleLoadingFallback() {
+  return (
+    <div className="min-h-[60dvh] flex items-center justify-center text-sm text-[#C8B99B]">
+      Загрузка…
+    </div>
+  );
+}
+
 export default function App() {
-  const [guestCall, setGuestCall] = useState<GuestCallEntry | null>(() => readInitialGuestCall());
+  const [appProfile] = useState(() => resolveAppProfile());
+  const isVpnOnly = appProfile === 'vpn';
+  const isNaGraniOnly = appProfile === 'nagrani';
+  const isAiOnly = appProfile === 'ai';
+
+  const [guestCall, setGuestCall] = useState<GuestCallEntry | null>(() =>
+    appProfile === 'vpn' || appProfile === 'ai' ? null : readInitialGuestCall()
+  );
   const [lang, setLang] = useState<AppLanguage>('ru');
-  const [activeTab, setActiveTab] = useState<AppTab>(() => (guestCall ? 'messenger' : 'tunnel'));
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (appProfile === 'nagrani') return 'messenger';
+    if (appProfile === 'ai') return 'ai-studio';
+    if (appProfile === 'vpn') return 'tunnel';
+    return guestCall ? 'messenger' : 'tunnel';
+  });
   const [connState, setConnState] = useState<ConnectionState>('disconnected');
   const [connError, setConnError] = useState<string | null>(null);
   const [doveBurstId, setDoveBurstId] = useState(0);
@@ -385,20 +439,32 @@ export default function App() {
     syncNativeRouteMode(mode);
   };
 
-  const topNavItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = [
-    { id: 'tunnel', label: 'VPN', icon: Hexagon },
-    { id: 'messenger', label: isEn ? 'NA GRANI' : 'НА ГРАНИ', icon: MessageCircle },
-    { id: 'ai-studio', label: isEn ? 'NA GRANI AI' : 'АИ НА ГРАНИ', icon: Film },
-    { id: 'card', label: isEn ? 'Card' : 'Карта', icon: CreditCard },
-  ];
+  const topNavItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = isVpnOnly
+    ? [
+        { id: 'tunnel', label: 'VPN', icon: Hexagon },
+        { id: 'subscription', label: isEn ? 'Plan' : 'Подписка', icon: ShieldCheck },
+        { id: 'settings', label: isEn ? 'Settings' : 'Настройки', icon: Sliders },
+      ]
+    : [
+        { id: 'tunnel', label: 'VPN', icon: Hexagon },
+        { id: 'messenger', label: isEn ? 'NA GRANI' : 'НА ГРАНИ', icon: MessageCircle },
+        { id: 'ai-studio', label: isEn ? 'NA GRANI AI' : 'АИ НА ГРАНИ', icon: Film },
+        { id: 'card', label: isEn ? 'Card' : 'Карта', icon: CreditCard },
+      ];
 
-  const mobileDockItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = [
-    { id: 'tunnel', label: 'VPN', icon: Hexagon },
-    { id: 'messenger', label: isEn ? 'NA GRANI' : 'НА ГРАНИ', icon: MessageCircle },
-    { id: 'ai-studio', label: isEn ? 'AI Film' : 'АИ Кино', icon: Film },
-    { id: 'card', label: isEn ? 'Card' : 'Карта', icon: CreditCard },
-    { id: 'settings', label: isEn ? 'More' : 'Ещё', icon: Sliders },
-  ];
+  const mobileDockItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = isVpnOnly
+    ? [
+        { id: 'tunnel', label: 'VPN', icon: Hexagon },
+        { id: 'subscription', label: isEn ? 'Plan' : 'Подписка', icon: ShieldCheck },
+        { id: 'settings', label: isEn ? 'Settings' : 'Настройки', icon: Sliders },
+      ]
+    : [
+        { id: 'tunnel', label: 'VPN', icon: Hexagon },
+        { id: 'messenger', label: isEn ? 'NA GRANI' : 'НА ГРАНИ', icon: MessageCircle },
+        { id: 'ai-studio', label: isEn ? 'AI Film' : 'АИ Кино', icon: Film },
+        { id: 'card', label: isEn ? 'Card' : 'Карта', icon: CreditCard },
+        { id: 'settings', label: isEn ? 'More' : 'Ещё', icon: Sliders },
+      ];
 
   const vpnProtocolChoices: ProtocolMode[] = [
     'Авто',
@@ -421,6 +487,39 @@ export default function App() {
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [desktopMenuOpen]);
+
+  if (isNaGraniOnly && LazyMessengerHub) {
+    return (
+      <div className="min-h-dvh bg-[#080A0F] text-[#F5F2EB]">
+        <Suspense fallback={<ModuleLoadingFallback />}>
+          <LazyMessengerHub
+            embedded
+            onUnreadCountChange={setMessengerUnread}
+            initialGuestCall={guestCall}
+            onConsumeGuestCall={() => {
+              setGuestCall(null);
+              if (typeof window !== 'undefined' && window.location.search.includes('call=')) {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('call');
+                url.searchParams.delete('host');
+                window.history.replaceState({}, '', url.toString());
+              }
+            }}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (isAiOnly && LazyNaGraniAiStudio) {
+    return (
+      <div className="min-h-dvh bg-[#05070B] text-[#F4EFE6]">
+        <Suspense fallback={<ModuleLoadingFallback />}>
+          <LazyNaGraniAiStudio lang={lang} />
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh bg-[#05070B] text-[#F4EFE6] flex flex-col relative">
@@ -522,28 +621,32 @@ export default function App() {
 
           {desktopMenuOpen && (
             <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#0B0F18]/98 backdrop-blur-xl border border-white/[0.1] shadow-2xl p-2 space-y-1 z-50">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('subscription');
-                  setDesktopMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4 text-[#E7CFA2]" />
-                <span>{isEn ? 'Subscription' : 'Подписка'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('settings');
-                  setDesktopMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
-              >
-                <Sliders className="w-4 h-4 text-[#E7CFA2]" />
-                <span>{isEn ? 'Settings' : 'Настройки'}</span>
-              </button>
+              {!isVpnOnly && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('subscription');
+                      setDesktopMenuOpen(false);
+                    }}
+                    className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-[#E7CFA2]" />
+                    <span>{isEn ? 'Subscription' : 'Подписка'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('settings');
+                      setDesktopMenuOpen(false);
+                    }}
+                    className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Sliders className="w-4 h-4 text-[#E7CFA2]" />
+                    <span>{isEn ? 'Settings' : 'Настройки'}</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -567,33 +670,35 @@ export default function App() {
                 <span>{isEn ? 'Support Chat' : 'Чат с поддержкой'}</span>
               </button>
 
-              <div className="pt-2 mt-1 border-t border-white/[0.07]">
-                <div className="px-3 pb-1 text-[11px] text-[#7E7A72]">
-                  {isEn ? 'Coming soon' : 'Скоро'}
+              {!isVpnOnly && (
+                <div className="pt-2 mt-1 border-t border-white/[0.07]">
+                  <div className="px-3 pb-1 text-[11px] text-[#7E7A72]">
+                    {isEn ? 'Coming soon' : 'Скоро'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('ai-speaker');
+                      setDesktopMenuOpen(false);
+                    }}
+                    className="w-full min-h-[38px] px-3 rounded-xl text-left text-xs text-[#B8B1A5] hover:text-[#F4EFE6] hover:bg-white/[0.05] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Speaker className="w-3.5 h-3.5 text-[#C8B99B]" />
+                    <span>{isEn ? 'AI Speaker' : 'AI Колонка'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('crypto');
+                      setDesktopMenuOpen(false);
+                    }}
+                    className="w-full min-h-[38px] px-3 rounded-xl text-left text-xs text-[#B8B1A5] hover:text-[#F4EFE6] hover:bg-white/[0.05] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Wallet className="w-3.5 h-3.5 text-[#C8B99B]" />
+                    <span>{isEn ? 'Crypto Wallet' : 'Криптовалюта'}</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('ai-speaker');
-                    setDesktopMenuOpen(false);
-                  }}
-                  className="w-full min-h-[38px] px-3 rounded-xl text-left text-xs text-[#B8B1A5] hover:text-[#F4EFE6] hover:bg-white/[0.05] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Speaker className="w-3.5 h-3.5 text-[#C8B99B]" />
-                  <span>{isEn ? 'AI Speaker' : 'AI Колонка'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('crypto');
-                    setDesktopMenuOpen(false);
-                  }}
-                  className="w-full min-h-[38px] px-3 rounded-xl text-left text-xs text-[#B8B1A5] hover:text-[#F4EFE6] hover:bg-white/[0.05] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Wallet className="w-3.5 h-3.5 text-[#C8B99B]" />
-                  <span>{isEn ? 'Crypto Wallet' : 'Криптовалюта'}</span>
-                </button>
-              </div>
+              )}
             </div>
           )}
         </div>
@@ -601,32 +706,38 @@ export default function App() {
 
       {/* Main workspace */}
       <main className="flex-1 min-w-0 relative z-10">
-        {activeTab === 'messenger' ? (
-          <MessengerHub
-            embedded
-            onUnreadCountChange={setMessengerUnread}
-            onCloseMessenger={() => setActiveTab('tunnel')}
-            initialGuestCall={guestCall}
-            onConsumeGuestCall={() => {
-              setGuestCall(null);
-              if (typeof window !== 'undefined' && window.location.search.includes('call=')) {
-                const url = new URL(window.location.href);
-                url.searchParams.delete('call');
-                url.searchParams.delete('host');
-                window.history.replaceState({}, '', url.toString());
-              }
-            }}
-          />
-        ) : activeTab === 'ai-studio' ? (
-          <NaGraniAiStudio lang={lang} />
-        ) : activeTab === 'card' ? (
-          <div className="min-h-[calc(100dvh-3.5rem)] pb-20 lg:pb-0 flex flex-col">
-            <CardIssueView
-              holderName={isEn ? 'Member' : 'Участник'}
-              userId="PILIGRIM"
+        {!isVpnOnly && activeTab === 'messenger' && LazyMessengerHub ? (
+          <Suspense fallback={<ModuleLoadingFallback />}>
+            <LazyMessengerHub
+              embedded
+              onUnreadCountChange={setMessengerUnread}
               onCloseMessenger={() => setActiveTab('tunnel')}
+              initialGuestCall={guestCall}
+              onConsumeGuestCall={() => {
+                setGuestCall(null);
+                if (typeof window !== 'undefined' && window.location.search.includes('call=')) {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('call');
+                  url.searchParams.delete('host');
+                  window.history.replaceState({}, '', url.toString());
+                }
+              }}
             />
-          </div>
+          </Suspense>
+        ) : !isVpnOnly && activeTab === 'ai-studio' && LazyNaGraniAiStudio ? (
+          <Suspense fallback={<ModuleLoadingFallback />}>
+            <LazyNaGraniAiStudio lang={lang} />
+          </Suspense>
+        ) : !isVpnOnly && activeTab === 'card' && LazyCardIssueView ? (
+          <Suspense fallback={<ModuleLoadingFallback />}>
+            <div className="min-h-[calc(100dvh-3.5rem)] pb-20 lg:pb-0 flex flex-col">
+              <LazyCardIssueView
+                holderName={isEn ? 'Member' : 'Участник'}
+                userId="PILIGRIM"
+                onCloseMessenger={() => setActiveTab('tunnel')}
+              />
+            </div>
+          </Suspense>
         ) : (
           <div className="max-w-7xl px-5 sm:px-8 lg:px-10 py-6 sm:py-8 mx-auto">
             {activeTab === 'tunnel' && (
@@ -640,9 +751,7 @@ export default function App() {
                         PILGRIM
                       </h1>
                       <p className="text-sm text-[#DDD2BD] max-w-xl">
-                        {isEn
-                          ? 'Unified workspace: SLN-3 VPN tunnel, NA GRANI messenger & video meetings, card & AI ecosystem.'
-                          : 'Единое приложение: защищённый туннель SLN-3, видеосвязь «НА ГРАНИ», карта, AI Studio и будущие сервисы.'}
+                        {isEn ? PROFILE_TITLES[appProfile].descEn : PROFILE_TITLES[appProfile].descRu}
                       </p>
                       <div className="pt-2 flex flex-wrap items-center gap-3 text-sm font-medium text-[#E8DFCE]">
                         <span className="inline-flex items-center gap-2">
@@ -709,32 +818,34 @@ export default function App() {
                         })}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-3 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('messenger')}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#0C101B]/95 hover:bg-[#141B2D] border border-white/[0.1] text-[#F4EFE6] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
-                        >
-                          <MessageCircle className="w-4 h-4 text-[#E7CFA2]" />
-                          <span>{isEn ? 'Open NA GRANI & Calls' : 'Открыть «НА ГРАНИ» и видеовстречи'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('card')}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#0C101B]/95 hover:bg-[#141B2D] border border-white/[0.1] text-[#DFD8CA] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
-                        >
-                          <CreditCard className="w-4 h-4 text-[#E7CFA2]" />
-                          <span>{isEn ? 'Card & Transfers' : 'Карта и переводы'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('ai-studio')}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#0C101B]/95 hover:bg-[#141B2D] border border-white/[0.1] text-[#DFD8CA] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
-                        >
-                          <Film className="w-4 h-4 text-[#E7CFA2]" />
-                          <span>AI Studio</span>
-                        </button>
-                      </div>
+                      {!isVpnOnly && (
+                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('messenger')}
+                            className="min-h-[42px] px-4 rounded-xl bg-[#0C101B]/95 hover:bg-[#141B2D] border border-white/[0.1] text-[#F4EFE6] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4 text-[#E7CFA2]" />
+                            <span>{isEn ? 'Open NA GRANI & Calls' : 'Открыть «НА ГРАНИ» и видеовстречи'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('card')}
+                            className="min-h-[42px] px-4 rounded-xl bg-[#0C101B]/95 hover:bg-[#141B2D] border border-white/[0.1] text-[#DFD8CA] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
+                          >
+                            <CreditCard className="w-4 h-4 text-[#E7CFA2]" />
+                            <span>{isEn ? 'Card & Transfers' : 'Карта и переводы'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('ai-studio')}
+                            className="min-h-[42px] px-4 rounded-xl bg-[#0C101B]/95 hover:bg-[#141B2D] border border-white/[0.1] text-[#DFD8CA] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
+                          >
+                            <Film className="w-4 h-4 text-[#E7CFA2]" />
+                            <span>AI Studio</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </section>
 
@@ -934,12 +1045,21 @@ export default function App() {
               </>
             )}
 
-            {activeTab === 'ai-speaker' && <AiSpeakerView lang={lang} />}
-            {activeTab === 'crypto' && <CryptoRoadmapView lang={lang} />}
+            {!isVpnOnly && activeTab === 'ai-speaker' && LazyAiSpeakerView && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <LazyAiSpeakerView lang={lang} />
+              </Suspense>
+            )}
+            {!isVpnOnly && activeTab === 'crypto' && LazyCryptoRoadmapView && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <LazyCryptoRoadmapView lang={lang} />
+              </Suspense>
+            )}
 
             {activeTab === 'subscription' && (
               <SubscriptionView
                 lang={lang}
+                appProfile={appProfile}
                 plans={plans}
                 selectedPlanId={selectedPlanId}
                 onSelectPlan={setSelectedPlanId}
@@ -951,33 +1071,34 @@ export default function App() {
 
             {activeTab === 'settings' && (
               <div className="space-y-6">
-                {/* Mobile quick links to secondary ecosystem tabs */}
-                <div className="lg:hidden grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('subscription')}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#E7CFA2] flex items-center gap-2 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>{isEn ? 'Subscription' : 'Подписка'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('ai-speaker')}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#DFD8CA] flex items-center gap-2 cursor-pointer"
-                  >
-                    <Speaker className="w-4 h-4 text-[#E7CFA2] shrink-0" />
-                    <span>{isEn ? 'AI Speaker' : 'AI Колонка'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('crypto')}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#DFD8CA] flex items-center gap-2 cursor-pointer col-span-2"
-                  >
-                    <Wallet className="w-4 h-4 text-[#E7CFA2] shrink-0" />
-                    <span>{isEn ? 'Crypto (future)' : 'Криптовалюта · в будущем'}</span>
-                  </button>
-                </div>
+                {!isVpnOnly && (
+                  <div className="lg:hidden grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('subscription')}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#E7CFA2] flex items-center gap-2 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>{isEn ? 'Subscription' : 'Подписка'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('ai-speaker')}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#DFD8CA] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Speaker className="w-4 h-4 text-[#E7CFA2] shrink-0" />
+                      <span>{isEn ? 'AI Speaker' : 'AI Колонка'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('crypto')}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#DFD8CA] flex items-center gap-2 cursor-pointer col-span-2"
+                    >
+                      <Wallet className="w-4 h-4 text-[#E7CFA2] shrink-0" />
+                      <span>{isEn ? 'Crypto (future)' : 'Криптовалюта · в будущем'}</span>
+                    </button>
+                  </div>
+                )}
 
                 <SettingsView
                   lang={lang}
@@ -1021,13 +1142,16 @@ export default function App() {
           {/* 5-Tab Bottom Navigation Dock — spinning golden hexagon docks into VPN when active */}
           <nav
             aria-label={isEn ? 'Bottom navigation' : 'Нижняя навигация'}
-            className="min-h-14 pb-[env(safe-area-inset-bottom)] bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid grid-cols-5 items-center px-1"
+            className={`min-h-14 pb-[env(safe-area-inset-bottom)] bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid items-center px-1 ${
+              isVpnOnly ? 'grid-cols-3' : 'grid-cols-5'
+            }`}
           >
             {mobileDockItems.map((item) => {
               const Icon = item.icon;
               const active =
                 activeTab === item.id ||
-                (item.id === 'settings' &&
+                (!isVpnOnly &&
+                  item.id === 'settings' &&
                   (activeTab === 'subscription' ||
                     activeTab === 'ai-speaker' ||
                     activeTab === 'crypto'));
@@ -1096,6 +1220,7 @@ export default function App() {
         initialTab={sheetTab}
         onClose={() => setSheetOpen(false)}
         lang={lang}
+        appProfile={appProfile}
       />
 
       {/* Google Play VpnService Prominent Disclosure Dialog */}

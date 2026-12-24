@@ -7,6 +7,9 @@
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
+    "build:vpn": "VITE_APP_PROFILE=vpn vite build",
+    "build:nagrani": "VITE_APP_PROFILE=nagrani vite build",
+    "build:ai": "VITE_APP_PROFILE=ai vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

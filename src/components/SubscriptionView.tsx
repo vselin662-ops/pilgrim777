@@ -12,16 +12,19 @@ import {
   Plus,
   QrCode,
   Radio,
+  ShieldCheck,
   Smartphone,
   Speaker,
   Trash2,
   Video,
   X,
 } from 'lucide-react';
+import type { AppProfile } from '../config/appProfile';
 import type { AppLanguage, LinkedDevice, PlanTier } from '../types/piligrim';
 
 interface SubscriptionViewProps {
   lang: AppLanguage;
+  appProfile?: AppProfile;
   plans: PlanTier[];
   selectedPlanId: string;
   onSelectPlan: (id: string) => void;
@@ -32,6 +35,7 @@ interface SubscriptionViewProps {
 
 export function SubscriptionView({
   lang,
+  appProfile = 'full',
   plans,
   selectedPlanId,
   onSelectPlan,
@@ -40,6 +44,7 @@ export function SubscriptionView({
   onOpenAmbassador,
 }: SubscriptionViewProps) {
   const isEn = lang === 'en';
+  const isVpnOnly = appProfile === 'vpn';
   const [billingNoticeOpen, setBillingNoticeOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteSeconds, setInviteSeconds] = useState(120);
@@ -94,31 +99,47 @@ export function SubscriptionView({
     return { size, cells };
   }, [inviteToken]);
 
-  const includedFeatures = isEn
-    ? [
-        { icon: Globe, label: 'VPN access anywhere without limits' },
-        { icon: Phone, label: 'Voice calls & messaging' },
-        { icon: Video, label: 'Video calls & group conferences' },
-        { icon: Radio, label: 'Live streaming' },
-        { icon: FileArchive, label: 'Large files, video & music' },
-      ]
-    : [
-        { icon: Globe, label: 'VPN-доступ — вход куда угодно без ограничений' },
-        { icon: Phone, label: 'Связь, звонки и переписка' },
-        { icon: Video, label: 'Видеосвязь и видеовстречи' },
-        { icon: Radio, label: 'Стриминг и прямые эфиры' },
-        { icon: Music, label: 'Передача больших файлов, видео и музыки' },
-      ];
+  const includedFeatures = isVpnOnly
+    ? isEn
+      ? [
+          { icon: Globe, label: 'Encrypted SLN-3 tunnel without speed caps' },
+          { icon: ShieldCheck, label: 'Leak protection (Kill Switch) & app exceptions' },
+          { icon: Smartphone, label: 'Up to 3 personal devices per key' },
+          { icon: Music, label: 'Synodal Bible verse & deep study included' },
+        ]
+      : [
+          { icon: Globe, label: 'Защищённый туннель SLN-3 без лимита скорости' },
+          { icon: ShieldCheck, label: 'Защита от утечек (Kill Switch) и исключения' },
+          { icon: Smartphone, label: 'До 3 личных устройств на один ключ' },
+          { icon: Music, label: 'Синодальная Библия и глубокий разбор стихов' },
+        ]
+    : isEn
+      ? [
+          { icon: Globe, label: 'VPN access anywhere without limits' },
+          { icon: Phone, label: 'Voice calls & messaging' },
+          { icon: Video, label: 'Video calls & group conferences' },
+          { icon: Radio, label: 'Live streaming' },
+          { icon: FileArchive, label: 'Large files, video & music' },
+        ]
+      : [
+          { icon: Globe, label: 'VPN-доступ — вход куда угодно без ограничений' },
+          { icon: Phone, label: 'Связь, звонки и переписка' },
+          { icon: Video, label: 'Видеосвязь и видеовстречи' },
+          { icon: Radio, label: 'Стриминг и прямые эфиры' },
+          { icon: Music, label: 'Передача больших файлов, видео и музыки' },
+        ];
 
-  const pausedFeatures = isEn
-    ? [
-        { icon: CreditCard, label: 'Virtual card «NA GRANI»' },
-        { icon: Speaker, label: 'AI speaker' },
-      ]
-    : [
-        { icon: CreditCard, label: 'Виртуальная карта «НА ГРАНИ»' },
-        { icon: Speaker, label: 'AI-колонка' },
-      ];
+  const pausedFeatures = isVpnOnly
+    ? []
+    : isEn
+      ? [
+          { icon: CreditCard, label: 'Virtual card «NA GRANI»' },
+          { icon: Speaker, label: 'AI speaker' },
+        ]
+      : [
+          { icon: CreditCard, label: 'Виртуальная карта «НА ГРАНИ»' },
+          { icon: Speaker, label: 'AI-колонка' },
+        ];
 
   const handleOpenBillingNotice = () => {
     onSelectPlan(activePlan.id);
@@ -149,9 +170,13 @@ export function SubscriptionView({
             {isEn ? 'Monthly Plan & Devices' : 'Ежемесячный тариф и устройства'}
           </h1>
           <p className="text-xs sm:text-sm text-[#A8A095] mt-1">
-            {isEn
-              ? 'One subscription for voice, video, streaming, large media, and VPN access.'
-              : 'Одна подписка на связь, звонки, видеосвязь, стриминг, медиафайлы и VPN-доступ.'}
+            {isVpnOnly
+              ? isEn
+                ? 'One key for encrypted SLN-3 tunnel, leak protection, and up to 3 personal devices.'
+                : 'Один ключ на защищённый туннель SLN-3, исключения приложений и до 3 личных устройств.'
+              : isEn
+                ? 'One subscription for voice, video, streaming, large media, and VPN access.'
+                : 'Одна подписка на связь, звонки, видеосвязь, стриминг, медиафайлы и VPN-доступ.'}
           </p>
         </div>
 
@@ -207,31 +232,33 @@ export function SubscriptionView({
             </ul>
           </div>
 
-          <div className="space-y-2 border-t border-white/[0.07] pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#8C8881]">
-              {isEn ? 'On pause' : 'На паузе'}
-            </h3>
-            <ul className="divide-y divide-white/[0.04]">
-              {pausedFeatures.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li
-                    key={item.label}
-                    className="py-2.5 flex items-center justify-between gap-3 text-sm text-[#8C8881]"
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon className="w-4 h-4 text-[#7E7A72] shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-xs text-[#9B9488] whitespace-nowrap shrink-0">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'Paused' : 'На паузе'}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {pausedFeatures.length > 0 && (
+            <div className="space-y-2 border-t border-white/[0.07] pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#8C8881]">
+                {isEn ? 'On pause' : 'На паузе'}
+              </h3>
+              <ul className="divide-y divide-white/[0.04]">
+                {pausedFeatures.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li
+                      key={item.label}
+                      className="py-2.5 flex items-center justify-between gap-3 text-sm text-[#8C8881]"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-4 h-4 text-[#7E7A72] shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[#9B9488] whitespace-nowrap shrink-0">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Paused' : 'На паузе'}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <div className="pt-1 space-y-2.5">
             <button

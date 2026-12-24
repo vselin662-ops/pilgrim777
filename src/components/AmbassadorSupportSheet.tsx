@@ -16,6 +16,7 @@ import {
 import { SUPPORT_CONTACTS } from '../data/appSupportKnowledge';
 import { askSupportAi } from '../services/supportAiService';
 import { FormattedSupportText } from './support/FormattedSupportText';
+import type { AppProfile } from '../config/appProfile';
 import type { AppLanguage, SupportMessage } from '../types/piligrim';
 
 interface AmbassadorSupportSheetProps {
@@ -23,17 +24,22 @@ interface AmbassadorSupportSheetProps {
   initialTab: 'ambassador' | 'support';
   onClose: () => void;
   lang: AppLanguage;
+  appProfile?: AppProfile;
 }
 
 const UNIFIED_TARIFF_RUB = 400;
 
-function getInitialSupportMessages(lang: AppLanguage): SupportMessage[] {
+function getInitialSupportMessages(lang: AppLanguage, appProfile: AppProfile = 'full'): SupportMessage[] {
+  const isVpnOnly = appProfile === 'vpn';
   return [
     {
       id: 'm-1',
       sender: 'support',
-      text:
-        lang === 'en'
+      text: isVpnOnly
+        ? lang === 'en'
+          ? 'Hello! I am the Pilgrim VPN technical support assistant. Ask how to activate your key, configure app exceptions, Kill Switch, or protocol modes — or reach @Selin777ru / Email below.'
+          : 'Здравствуйте! Я технический ассистент Pilgrim VPN. Спросите, как активировать ключ, настроить исключения приложений, защиту от утечек или режим протокола — дам пошаговую инструкцию.'
+        : lang === 'en'
           ? 'Hello! I am the PILIGRIM & NA GRANI technical support assistant. Ask how to configure VPN, live streams, video calls, plans, or any app feature — or contact @Selin777ru / Email below.'
           : 'Здравствуйте! Я технический ассистент PILIGRIM и мессенджера «НА ГРАНИ». Спросите, как настроить любой раздел (например, прямые эфиры, видеовстречи, VPN или исключения) — дам пошаговую инструкцию.',
       time: lang === 'en' ? 'Now' : 'Сейчас',
@@ -46,8 +52,10 @@ export function AmbassadorSupportSheet({
   initialTab,
   onClose,
   lang,
+  appProfile = 'full',
 }: AmbassadorSupportSheetProps) {
   const isEn = lang === 'en';
+  const isVpnOnly = appProfile === 'vpn';
   const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>(initialTab);
 
   const [lastInitial, setLastInitial] = useState(initialTab);
@@ -68,7 +76,9 @@ export function AmbassadorSupportSheet({
   const [payoutTarget, setPayoutTarget] = useState('+7 ... · СБП');
   const [payoutDone, setPayoutDone] = useState(false);
 
-  const [messages, setMessages] = useState<SupportMessage[]>(() => getInitialSupportMessages(lang));
+  const [messages, setMessages] = useState<SupportMessage[]>(() =>
+    getInitialSupportMessages(lang, appProfile)
+  );
   const [draft, setDraft] = useState('');
   const [isReplying, setIsReplying] = useState(false);
   const [supportError, setSupportError] = useState<string | null>(null);
@@ -540,9 +550,13 @@ export function AmbassadorSupportSheet({
                         {isEn ? 'Piligrim Support' : 'Поддержка Piligrim'}
                       </h2>
                       <p className="text-[11px] text-[#9A9386] truncate">
-                        {isEn
-                          ? 'VPN, video calls, live streams & account help'
-                          : 'VPN, видеовстречи, эфиры и настройки'}
+                        {isVpnOnly
+                          ? isEn
+                            ? 'SLN-3 tunnel, keys, Kill Switch & settings'
+                            : 'Туннель SLN-3, ключи, исключения и настройки'
+                          : isEn
+                            ? 'VPN, video calls, live streams & account help'
+                            : 'VPN, видеовстречи, эфиры и настройки'}
                       </p>
                     </div>
                   </div>
@@ -565,7 +579,7 @@ export function AmbassadorSupportSheet({
                       <button
                         type="button"
                         onClick={() => {
-                          setMessages(getInitialSupportMessages(lang));
+                          setMessages(getInitialSupportMessages(lang, appProfile));
                           setSupportError(null);
                           setDraft('');
                           sessionIdRef.current =
@@ -728,21 +742,37 @@ export function AmbassadorSupportSheet({
                 {/* Compact single-row horizontal quick topics */}
                 <div className="px-4 sm:px-6 pt-2 pb-2 border-t border-white/[0.06] bg-[#070A12] shrink-0">
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {(isEn
-                      ? [
-                          'VPN key & setup',
-                          'Live stream',
-                          'Video call link',
-                          '400 ₽ & rewards',
-                          'Profile & avatar',
-                        ]
-                      : [
-                          'Настройка VPN и ключ',
-                          'Прямой эфир',
-                          'Видеовстреча',
-                          'Тариф 400 ₽ и бонусы',
-                          'Профиль и фото',
-                        ]
+                    {(isVpnOnly
+                      ? isEn
+                        ? [
+                            'VPN key & setup',
+                            'Protocol modes',
+                            'App exceptions',
+                            'Kill Switch',
+                            '400 ₽ & rewards',
+                          ]
+                        : [
+                            'Настройка VPN и ключ',
+                            'Режимы протокола',
+                            'Исключения приложений',
+                            'Kill Switch',
+                            'Тариф 400 ₽ и бонусы',
+                          ]
+                      : isEn
+                        ? [
+                            'VPN key & setup',
+                            'Live stream',
+                            'Video call link',
+                            '400 ₽ & rewards',
+                            'Profile & avatar',
+                          ]
+                        : [
+                            'Настройка VPN и ключ',
+                            'Прямой эфир',
+                            'Видеовстреча',
+                            'Тариф 400 ₽ и бонусы',
+                            'Профиль и фото',
+                          ]
                     ).map((q) => (
                       <button
                         key={q}

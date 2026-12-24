@@ -135,6 +135,7 @@ export type MessageKind =
   | 'sticker'
   | 'media'
   | 'voice'
+  | 'hex_video'
   | 'quorum'
   | 'system'
   | 'scripture_sync'
@@ -263,6 +264,23 @@ export interface TempleCampaign {
   purpose: string;
 }
 
+export type StoryTheme = 'gold' | 'obsidian' | 'emerald' | 'crimson';
+
+export interface StoryItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatarUrl?: string;
+  mediaKind: 'photo' | 'video' | 'text';
+  mediaUrl?: string;
+  mediaFileId?: string;
+  mediaMimeType?: string;
+  caption?: string;
+  theme?: StoryTheme;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface BridgeIncomingEnvelope {
   msgId?: string;
   chatScope?: 'general' | 'dm';
@@ -278,6 +296,7 @@ export interface BridgeIncomingEnvelope {
   voiceMediaFileId?: string;
   voiceMimeType?: string;
   media?: MediaAttachmentMeta;
+  story?: StoryItem;
   signal?: RtcSignalPayload;
   streamSignal?: StreamSignalPayload;
 }

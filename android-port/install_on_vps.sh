@@ -2,24 +2,52 @@
 set -euo pipefail
 
 UI_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_DIR="${1:-/root/piligrim-app-v2}"
-FORCE_REBUILD="${2:-}"
+APP_DIR="/root/piligrim-app-v2"
+FORCE_REBUILD=""
+APP_PROFILE="${APP_PROFILE:-vpn}"
+BUILD_MODE="debug"
 TS="$(date +%H%M%S)"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --rebuild) FORCE_REBUILD="--rebuild" ;;
+    --release) BUILD_MODE="release" ;;
+    --profile)
+      shift
+      APP_PROFILE="${1:-vpn}"
+      ;;
+    --profile=*)
+      APP_PROFILE="${1#*=}"
+      ;;
+    *)
+      APP_DIR="$1"
+      ;;
+  esac
+  shift
+done
+
+case "$APP_PROFILE" in
+  vpn|nagrani|ai|full) ;;
+  *)
+    echo "ERROR: Invalid APP_PROFILE='$APP_PROFILE' (expected vpn|nagrani|ai|full)"
+    exit 1
+    ;;
+esac
 
 if [ ! -d "$APP_DIR/app/src/main" ]; then
   echo "ERROR: Android project not found at $APP_DIR"
   exit 1
 fi
 
-echo "[1/6] Preparing clean web bundle in $UI_DIR..."
+echo "[1/6] Preparing clean web bundle in $UI_DIR (profile: $APP_PROFILE)..."
 cd "$UI_DIR"
 if [ "$FORCE_REBUILD" = "--rebuild" ] || [ ! -f "$UI_DIR/dist/index.html" ]; then
   if [ ! -d node_modules ]; then
     npm install --registry=https://registry.npmmirror.com || npm install
   fi
-  npm run build
+  VITE_APP_PROFILE="$APP_PROFILE" npm run build
 else
-  echo "Using prebuilt $UI_DIR/dist (pass --rebuild as 2nd arg to recompile Vite)."
+  echo "Using prebuilt $UI_DIR/dist (pass --rebuild to recompile Vite)."
 fi
 
 if [ ! -f "$UI_DIR/dist/index.html" ]; then
@@ -37,25 +65,35 @@ cp -r "$UI_DIR/dist/"* "$WWW_DIR/"
 rm -rf "$WWW_DIR/assets/aistudio" "$WWW_DIR/piligrim-ui-export.zip"
 du -sh "$ASSETS_ROOT" "$WWW_DIR"
 
-echo "[3/6] Ensuring CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS & HTTPS-only traffic in AndroidManifest.xml..."
+echo "[3/6] Updating AndroidManifest.xml (profile: $APP_PROFILE, HTTPS-only traffic)..."
 MANIFEST="$APP_DIR/app/src/main/AndroidManifest.xml"
 if [ -f "$MANIFEST" ]; then
   cp "$MANIFEST" "$MANIFEST.bak.$TS"
-  python3 - "$MANIFEST" <<'PYEOF'
+  python3 - "$MANIFEST" "$APP_PROFILE" <<'PYEOF'
 import re, sys
-path = sys.argv[1]
+path, profile = sys.argv[1], sys.argv[2]
 txt = open(path, encoding="utf-8").read()
 
-perms = [
-    '<uses-permission android:name="android.permission.CAMERA"/>',
-    '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
-    '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>',
-    '<uses-feature android:name="android.hardware.camera" android:required="false"/>',
-]
-for line in perms:
-    key = line.split('"')[1]
-    if key not in txt:
-        txt = txt.replace('<application', f'    {line}\n    <application', 1)
+if profile in ("nagrani", "full"):
+    perms = [
+        '<uses-permission android:name="android.permission.CAMERA"/>',
+        '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+        '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>',
+        '<uses-feature android:name="android.hardware.camera" android:required="false"/>',
+    ]
+    for line in perms:
+        key = line.split('"')[1]
+        if key not in txt:
+            txt = txt.replace('<application', f'    {line}\n    <application', 1)
+else:
+    # Standalone VPN/AI APK: strip unused camera/mic permissions
+    for key in (
+        'android.permission.CAMERA',
+        'android.permission.RECORD_AUDIO',
+        'android.permission.MODIFY_AUDIO_SETTINGS',
+        'android.hardware.camera',
+    ):
+        txt = re.sub(rf'\s*<uses-(?:permission|feature)[^>]*android:name="{re.escape(key)}"[^>]*/>\s*', '\n', txt)
 
 if 'usesCleartextTraffic' in txt:
     txt = re.sub(r'android:usesCleartextTraffic\s*=\s*"true"', 'android:usesCleartextTraffic="false"', txt)
@@ -77,7 +115,7 @@ if [ -f "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" ]; then
   bash "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" "$APP_DIR"
 fi
 
-if [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then
+if [ "$APP_PROFILE" != "vpn" ] && [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then
   echo "[5/6] Updating /opt/sln3_messenger/server.py (with backup & syntax check)..."
   PY_BIN="/opt/aider-venv/bin/python"
   [ -x "$PY_BIN" ] || PY_BIN="python3"
@@ -87,7 +125,7 @@ if [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py"
     systemctl restart sln3-messenger || true
   fi
 else
-  echo "[5/6] /opt/sln3_messenger not found locally — skipping server update."
+  echo "[5/6] Skipping /opt/sln3_messenger update (profile=$APP_PROFILE)."
 fi
 
 echo "[6/6] Building offline Android APK via Gradle (SLN-1/SLN-2 C++ cores untouched)..."
