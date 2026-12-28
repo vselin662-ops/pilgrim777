@@ -889,32 +889,8 @@ export default function App() {
                       Дорогу осилит идущий
                     </p>
 
-                    <div className="pt-1 flex flex-col items-center justify-center gap-1">
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#05070B]/55 backdrop-blur-sm border border-white/[0.08] text-xs sm:text-sm font-medium text-[#E8DFCE]">
-                        <Shield
-                          className={`w-4 h-4 transition-colors duration-300 ${
-                            connState === 'connected'
-                              ? 'text-[#FFF3D6] drop-shadow-[0_0_8px_rgba(231,207,162,0.85)]'
-                              : connState === 'connecting'
-                                ? 'text-[#E7CFA2]'
-                                : 'text-[#8C8579]'
-                          }`}
-                        />
-                        <span className={connState === 'connected' ? 'text-[#FFF3D6]' : ''}>
-                          {connState === 'connected'
-                            ? isEn
-                              ? 'Protection active'
-                              : 'Защита активна'
-                            : connState === 'connecting'
-                              ? isEn
-                                ? 'Connecting...'
-                                : 'Установка канала...'
-                              : isEn
-                                ? 'Protection off'
-                                : 'Защита отключена'}
-                        </span>
-                      </div>
-                      {connError && connState === 'disconnected' && (
+                    {connError && connState === 'disconnected' && (
+                      <div className="pt-1 flex justify-center">
                         <div
                           className="bg-[#05070B]/75 border border-rose-400/20 px-3 py-2 rounded-xl text-center max-w-[320px] space-y-1"
                           role="status"
@@ -926,8 +902,8 @@ export default function App() {
                             {connError}
                           </p>
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </header>
 
                   <div className="flex-1 flex flex-col items-center justify-center w-full min-h-[260px]">
