@@ -389,10 +389,23 @@ class MainActivity : Activity() {
             hexPart.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
     }
 
+    private fun parseHostOnly(rawHost: String, defaultHost: String = "37.18.102.64"): String {
+        val clean = rawHost.trim().trim('[', ']')
+        if (clean.isEmpty()) return defaultHost
+        val idx = clean.lastIndexOf(':')
+        return if (idx > 0 && clean.substring(idx + 1).all { it.isDigit() }) {
+            clean.substring(0, idx).trim().ifEmpty { defaultHost }
+        } else {
+            clean
+        }
+    }
+
     private fun saveVpnInviteCode(code: String): Boolean {
         val raw = code.trim()
         val parts = raw.split('|', limit = 2)
-        val ip = if (parts.size == 2 && parts[0].trim().isNotEmpty()) parts[0].trim() else "37.18.102.64"
+        val rawEndpoint = if (parts.size == 2) parts[0].trim() else ""
+        val hasExplicitPort = rawEndpoint.contains(':')
+        val ip = if (rawEndpoint.isNotEmpty()) parseHostOnly(rawEndpoint) else "37.18.102.64"
         val cred = if (parts.size == 2) parts[1].trim() else raw
         if (ip.isEmpty() || !cred.contains(':')) return false
         val editor = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -400,7 +413,10 @@ class MainActivity : Activity() {
             .putString(KEY_SERVER_IP, ip)
         if (isSln3HexCred(cred)) {
             editor.putString(KEY_PSK_SLN3, cred)
-            editor.putString(KEY_PSK_SLN2, cred)
+            // Keep SLN-2 credential in sync only when no explicit SLN-3 port override was pasted
+            if (!hasExplicitPort) {
+                editor.putString(KEY_PSK_SLN2, cred)
+            }
         } else {
             editor.putString(KEY_PSK_SLN1, cred)
             editor.putString(KEY_PSK_SLN2, cred)
@@ -447,8 +463,8 @@ class MainActivity : Activity() {
 
     private fun startVpn() {
         val cur = Sln1VpnService.status
-        if (!hasSavedVpnKey() || cur.contains("ERR_CRED_FORMAT") || cur == "NO_KEY") {
-            promptVpnKeyDialog(startAfterSave = true)
+        if (!hasSavedVpnKey() || cur == "NO_KEY") {
+            pushStatus("NO_KEY")
             return
         }
         val prep = VpnService.prepare(this)
@@ -642,7 +658,7 @@ class MainActivity : Activity() {
                             setRequestProperty("Authorization", "Bearer $myDeviceToken")
                         }
                         if (conn.responseCode == 200) {
-                            val raw = conn.inputStream.bufferedReader(Charsets.UTF-8).use { it.readText() }
+                            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                             val root = JSONObject(raw)
                             val items = root.optJSONArray("items")
                             if (items != null) {

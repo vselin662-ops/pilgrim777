@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   BookOpen,
   ChevronRight,
-  ChevronUp,
   Compass,
   CreditCard,
   Film,
@@ -14,7 +13,6 @@ import {
   Shield,
   ShieldCheck,
   Sliders,
-  Sparkles,
   Speaker,
   Wallet,
   X,
@@ -26,6 +24,7 @@ import type { GuestCallEntry } from './components/messenger/MessengerHub';
 import { PilgrimBackdrop } from './components/PilgrimBackdrop';
 import { SettingsView } from './components/SettingsView';
 import { SubscriptionView } from './components/SubscriptionView';
+import { WelcomeOnboarding } from './components/WelcomeOnboarding';
 import {
   INCLUDE_AI_STUDIO_BUNDLE,
   INCLUDE_LEGACY_ECOSYSTEM_BUNDLE,
@@ -120,6 +119,7 @@ const INITIAL_APPS: SplitAppItem[] = [
 ];
 
 const CONSENT_KEY = 'pilgrim_vpn_disclosure_ok';
+const ONBOARDING_SEEN_KEY = 'pilgrim_onboarding_seen_v1';
 
 function SpinningMiniHex() {
   return (
@@ -238,6 +238,15 @@ export default function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>('ambassador');
   const [disclosureOpen, setDisclosureOpen] = useState(false);
+  const [needsKeyNotice, setNeedsKeyNotice] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState<boolean>(() => {
+    if (appProfile !== 'vpn') return true;
+    try {
+      return window.localStorage.getItem(ONBOARDING_SEEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const [selectedPlanId, setSelectedPlanId] = useState('plan-400');
   const [devices, setDevices] = useState<LinkedDevice[]>(() => detectCurrentDevices());
@@ -325,7 +334,13 @@ export default function App() {
       prevConnStateRef.current = parsed.connState;
       setConnState(parsed.connState);
       setConnError(parsed.errorText ?? null);
+      if (parsed.needsAccess) {
+        setNeedsKeyNotice(true);
+        setActiveTab('subscription');
+        return;
+      }
       if (parsed.connState === 'connected' && prevState !== 'connected') {
+        setNeedsKeyNotice(false);
         setDoveBurstId((n) => n + 1);
       }
     };
@@ -358,6 +373,17 @@ export default function App() {
   const startTunnelFlow = () => {
     setConnError(null);
     if (isNativeAndroidBridgeAvailable()) {
+      try {
+        if (window.PiligrimNative?.hasVpnKey && !window.PiligrimNative.hasVpnKey()) {
+          setConnState('disconnected');
+          prevConnStateRef.current = 'disconnected';
+          setNeedsKeyNotice(true);
+          setActiveTab('subscription');
+          return;
+        }
+      } catch {
+        // Fallback to native toggle check
+      }
       setConnState('connecting');
       prevConnStateRef.current = 'connecting';
       requestNativeToggleVpn();
@@ -521,6 +547,27 @@ export default function App() {
     );
   }
 
+  if (isVpnOnly && !onboardingDone) {
+    const completeOnboarding = (targetTab: AppTab) => {
+      try {
+        window.localStorage.setItem(ONBOARDING_SEEN_KEY, '1');
+      } catch {
+        // ignore storage error
+      }
+      setOnboardingDone(true);
+      setActiveTab(targetTab);
+    };
+
+    return (
+      <WelcomeOnboarding
+        lang={lang}
+        verse={currentVerse}
+        onContinueToAccess={() => completeOnboarding('subscription')}
+        onAlreadyHaveAccess={() => completeOnboarding('tunnel')}
+      />
+    );
+  }
+
   return (
     <div className="min-h-dvh bg-[#05070B] text-[#F4EFE6] flex flex-col relative">
       {/* Full-screen Scripture illustration emerging across center & edges after dove disappears */}
@@ -647,17 +694,6 @@ export default function App() {
                   </button>
                 </>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  handleOpenSheet('ambassador');
-                  setDesktopMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#E7CFA2] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{isEn ? 'Ambassadors' : 'Амбассадоры'}</span>
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -980,11 +1016,17 @@ export default function App() {
                         </span>
                       </div>
                       {connError && connState === 'disconnected' && (
-                        <p className="text-xs text-rose-300/95 bg-[#05070B]/70 px-3 py-1 rounded-lg text-center max-w-xs" role="status">
-                          {isEn
-                            ? `Unable to reach channel (${connError}). Try again.`
-                            : `Не удалось установить канал (${connError}).`}
-                        </p>
+                        <div
+                          className="bg-[#05070B]/75 border border-rose-400/20 px-3 py-2 rounded-xl text-center max-w-[320px] space-y-1"
+                          role="status"
+                        >
+                          <p className="text-xs font-medium text-rose-200">
+                            {isEn ? 'Unable to reach channel.' : 'Не удалось установить канал.'}
+                          </p>
+                          <p className="font-mono text-[11px] leading-snug text-rose-300/90 break-words">
+                            {connError}
+                          </p>
+                        </div>
                       )}
                     </div>
                   </header>
@@ -1065,7 +1107,8 @@ export default function App() {
                 onSelectPlan={setSelectedPlanId}
                 devices={devices}
                 onRemoveDevice={handleRemoveDevice}
-                onOpenAmbassador={() => handleOpenSheet('ambassador')}
+                onOpenSupport={() => handleOpenSheet('support')}
+                needsKeyNotice={needsKeyNotice}
               />
             )}
 
@@ -1109,6 +1152,8 @@ export default function App() {
                   onToggleAppBypass={handleToggleAppBypass}
                   protocolMode={protocolMode}
                   onChangeProtocolMode={handleProtocolModeChange}
+                  onOpenAmbassador={() => handleOpenSheet('ambassador')}
+                  onOpenSupport={() => handleOpenSheet('support')}
                 />
               </div>
             )}
@@ -1119,25 +1164,19 @@ export default function App() {
       {/* Mobile bottom thumb zone: Slim pull-up drawer bar + 4-tab dock (hidden when Messenger window is active) */}
       {activeTab !== 'messenger' && (
         <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40">
-          {/* Pull-up trigger strip for Ambassadors & Support Chat */}
-          <div className="bg-[#090C14]/95 backdrop-blur-xl border-t border-[#D6B87C]/25 grid grid-cols-2 items-center px-2">
-            <button
-              type="button"
-              onClick={() => handleOpenSheet('ambassador')}
-              className="min-h-[40px] px-2 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#E7CFA2] whitespace-nowrap cursor-pointer"
-            >
-              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Ambassadors' : 'Амбассадоры'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenSheet('support')}
-              className="min-h-[40px] px-2 border-l border-white/[0.07] flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#DFD8CA] whitespace-nowrap cursor-pointer"
-            >
-              <MessageCircle className="w-3.5 h-3.5 text-[#E7CFA2] shrink-0" />
-              <span>{isEn ? 'Support Chat' : 'Чат поддержки'}</span>
-            </button>
-          </div>
+          {/* Pull-up trigger strip hidden in standalone VPN (moved quietly into Settings) */}
+          {!isVpnOnly && (
+            <div className="bg-[#090C14]/95 backdrop-blur-xl border-t border-[#D6B87C]/25 flex items-center justify-center px-2">
+              <button
+                type="button"
+                onClick={() => handleOpenSheet('support')}
+                className="min-h-[40px] px-4 flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#DFD8CA] whitespace-nowrap cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[#E7CFA2] shrink-0" />
+                <span>{isEn ? 'Support Chat' : 'Чат поддержки'}</span>
+              </button>
+            </div>
+          )}
 
           {/* 5-Tab Bottom Navigation Dock — spinning golden hexagon docks into VPN when active */}
           <nav

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, FileText, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, FileText, MessageCircle, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { EngineeringView } from './EngineeringView';
 import type { AppLanguage, ProtocolMode, SplitAppItem, UserSettings } from '../types/piligrim';
 
@@ -12,6 +12,8 @@ interface SettingsViewProps {
   onToggleAppBypass: (id: string) => void;
   protocolMode: ProtocolMode;
   onChangeProtocolMode: (mode: ProtocolMode) => void;
+  onOpenAmbassador?: () => void;
+  onOpenSupport?: () => void;
 }
 
 export function SettingsView({
@@ -23,6 +25,8 @@ export function SettingsView({
   onToggleAppBypass,
   protocolMode,
   onChangeProtocolMode,
+  onOpenAmbassador,
+  onOpenSupport,
 }: SettingsViewProps) {
   const isEn = lang === 'en';
   const [bayExpanded, setBayExpanded] = useState(false);
@@ -177,6 +181,48 @@ export function SettingsView({
           </div>
           <ShieldCheck className="w-4 h-4 text-[#E7CFA2] shrink-0" />
         </button>
+
+        {onOpenSupport && (
+          <button
+            type="button"
+            onClick={onOpenSupport}
+            className="w-full min-h-[56px] px-5 py-3.5 rounded-2xl bg-[#0C101B]/95 border border-white/[0.08] hover:border-[#D6B87C]/30 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <MessageCircle className="w-4 h-4 text-[#E7CFA2] shrink-0" />
+              <div>
+                <div className="text-sm font-medium text-[#F4EFE6]">
+                  {isEn ? 'Support Chat' : 'Чат поддержки'}
+                </div>
+                <div className="text-xs text-[#9B9488]">
+                  {isEn ? 'Help with access, exceptions, or connection' : 'Помощь по доступу, исключениям и соединению'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#A8A095] shrink-0" />
+          </button>
+        )}
+
+        {onOpenAmbassador && (
+          <button
+            type="button"
+            onClick={onOpenAmbassador}
+            className="w-full min-h-[56px] px-5 py-3.5 rounded-2xl bg-[#0C101B]/95 border border-white/[0.08] hover:border-[#D6B87C]/30 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <Sparkles className="w-4 h-4 text-[#C8B99B] shrink-0" />
+              <div>
+                <div className="text-sm font-medium text-[#F4EFE6]">
+                  {isEn ? 'Partner program' : 'Программа амбассадоров'}
+                </div>
+                <div className="text-xs text-[#9B9488]">
+                  {isEn ? 'Referral bonuses and partner terms' : 'Приглашения друзей и партнёрские условия'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#A8A095] shrink-0" />
+          </button>
+        )}
 
         <button
           type="button"

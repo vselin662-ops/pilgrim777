@@ -11,6 +11,7 @@ export interface PiligrimNativeBridge {
   isSln3Ready?: () => boolean;
   setBypassPackages?: (packagesJson: string) => void;
   setKillSwitch?: (enabled: boolean) => void;
+  hasVpnKey?: () => boolean;
 }
 
 export interface ParsedNativeVpnStatus {
@@ -18,6 +19,7 @@ export interface ParsedNativeVpnStatus {
   routeLabel?: 'SLN-1' | 'SLN-2' | 'SLN-3';
   virtualIp?: string;
   errorText?: string;
+  needsAccess?: boolean;
   raw: string;
 }
 
@@ -138,6 +140,14 @@ export function parseNativeVpnStatus(rawInput: string | null | undefined): Parse
   if (upper.startsWith('CONNECTING')) {
     return {
       connState: 'connecting',
+      raw,
+    };
+  }
+
+  if (upper === 'NO_KEY' || upper.includes('ERR_CRED_FORMAT')) {
+    return {
+      connState: 'disconnected',
+      needsAccess: true,
       raw,
     };
   }

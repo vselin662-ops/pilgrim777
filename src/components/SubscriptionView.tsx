@@ -1,22 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Check,
-  Clock,
   Copy,
-  CreditCard,
-  FileArchive,
   Globe,
+  HeartHandshake,
   Laptop,
-  Music,
-  Phone,
-  Plus,
-  QrCode,
-  Radio,
+  MessageCircle,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
-  Speaker,
   Trash2,
-  Video,
   X,
 } from 'lucide-react';
 import type { AppProfile } from '../config/appProfile';
@@ -30,7 +23,33 @@ interface SubscriptionViewProps {
   onSelectPlan: (id: string) => void;
   devices: LinkedDevice[];
   onRemoveDevice: (id: string) => void;
-  onOpenAmbassador: () => void;
+  onOpenSupport?: () => void;
+  needsKeyNotice?: boolean;
+}
+
+const ACCESS_CODE_STORAGE_KEY = 'pilgrim_access_code_v1';
+
+function getOrCreateAccessCode(): string {
+  const fallback = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 4; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return `PG-${out}`;
+  };
+  if (typeof window === 'undefined') return 'PG-0000';
+  try {
+    const existing = window.localStorage.getItem(ACCESS_CODE_STORAGE_KEY);
+    if (existing && /^PG-[A-Z0-9]{4,8}$/.test(existing)) {
+      return existing;
+    }
+    const created = fallback();
+    window.localStorage.setItem(ACCESS_CODE_STORAGE_KEY, created);
+    return created;
+  } catch {
+    return fallback();
+  }
 }
 
 export function SubscriptionView({
@@ -41,164 +60,99 @@ export function SubscriptionView({
   onSelectPlan,
   devices,
   onRemoveDevice,
-  onOpenAmbassador,
+  onOpenSupport,
+  needsKeyNotice = false,
 }: SubscriptionViewProps) {
   const isEn = lang === 'en';
   const isVpnOnly = appProfile === 'vpn';
-  const [billingNoticeOpen, setBillingNoticeOpen] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteSeconds, setInviteSeconds] = useState(120);
-  const [inviteToken, setInviteToken] = useState('');
-  const [copiedLink, setCopiedLink] = useState(false);
-
   const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0];
 
-  useEffect(() => {
-    if (!inviteOpen) return;
-    setInviteSeconds(120);
-    const id = window.setInterval(() => {
-      setInviteSeconds((prev) => (prev > 1 ? prev - 1 : 120));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [inviteOpen, inviteToken]);
-
-  const qrMatrix = useMemo(() => {
-    const size = 11;
-    const cells: boolean[] = [];
-    const src = inviteToken || 'PLN-READY';
-    let seed = 0;
-    for (let i = 0; i < src.length; i++) {
-      seed = (seed * 31 + src.charCodeAt(i)) % 9973;
-    }
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        const isCorner =
-          (r < 3 && c < 3) || (r < 3 && c >= size - 3) || (r >= size - 3 && c < 3);
-        if (isCorner) {
-          const border =
-            r === 0 ||
-            c === 0 ||
-            r === 2 ||
-            c === 2 ||
-            r === size - 1 ||
-            c === size - 1 ||
-            r === size - 3 ||
-            c === size - 3;
-          cells.push(
-            border ||
-              (r === 1 && c === 1) ||
-              (r === 1 && c === size - 2) ||
-              (r === size - 2 && c === 1)
-          );
-        } else {
-          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-          cells.push((seed >> 16) % 2 === 0);
-        }
-      }
-    }
-    return { size, cells };
-  }, [inviteToken]);
+  const accessCode = useMemo(() => getOrCreateAccessCode(), []);
+  const [donationOpen, setDonationOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [checkStatusText, setCheckStatusText] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const includedFeatures = isVpnOnly
     ? isEn
       ? [
-          { icon: Globe, label: 'Encrypted SLN-3 tunnel without speed caps' },
-          { icon: ShieldCheck, label: 'Leak protection (Kill Switch) & app exceptions' },
-          { icon: Smartphone, label: 'Up to 3 personal devices per key' },
-          { icon: Music, label: 'Synodal Bible verse & deep study included' },
+          { icon: Globe, label: 'Encrypted SLN-3 tunnel with no speed limits' },
+          { icon: ShieldCheck, label: 'Automatic activation with zero keys to copy' },
+          { icon: Smartphone, label: 'Up to 3 personal devices per subscription' },
         ]
       : [
           { icon: Globe, label: 'Защищённый туннель SLN-3 без лимита скорости' },
-          { icon: ShieldCheck, label: 'Защита от утечек (Kill Switch) и исключения' },
-          { icon: Smartphone, label: 'До 3 личных устройств на один ключ' },
-          { icon: Music, label: 'Синодальная Библия и глубокий разбор стихов' },
+          { icon: ShieldCheck, label: 'Автоматический вход без ручной вставки ключей' },
+          { icon: Smartphone, label: 'До 3 личных устройств на одну подписку' },
         ]
     : isEn
       ? [
-          { icon: Globe, label: 'VPN access anywhere without limits' },
-          { icon: Phone, label: 'Voice calls & messaging' },
-          { icon: Video, label: 'Video calls & group conferences' },
-          { icon: Radio, label: 'Live streaming' },
-          { icon: FileArchive, label: 'Large files, video & music' },
+          { icon: Globe, label: 'VPN access with no speed limits' },
+          { icon: ShieldCheck, label: 'Automatic activation across your devices' },
+          { icon: Smartphone, label: 'Up to 3 personal devices per subscription' },
         ]
       : [
-          { icon: Globe, label: 'VPN-доступ — вход куда угодно без ограничений' },
-          { icon: Phone, label: 'Связь, звонки и переписка' },
-          { icon: Video, label: 'Видеосвязь и видеовстречи' },
-          { icon: Radio, label: 'Стриминг и прямые эфиры' },
-          { icon: Music, label: 'Передача больших файлов, видео и музыки' },
+          { icon: Globe, label: 'Защищённый доступ без лимита скорости' },
+          { icon: ShieldCheck, label: 'Автоматическая активация без ручных ключей' },
+          { icon: Smartphone, label: 'До 3 личных устройств на одну подписку' },
         ];
 
-  const pausedFeatures = isVpnOnly
-    ? []
-    : isEn
-      ? [
-          { icon: CreditCard, label: 'Virtual card «NA GRANI»' },
-          { icon: Speaker, label: 'AI speaker' },
-        ]
-      : [
-          { icon: CreditCard, label: 'Виртуальная карта «НА ГРАНИ»' },
-          { icon: Speaker, label: 'AI-колонка' },
-        ];
-
-  const handleOpenBillingNotice = () => {
-    onSelectPlan(activePlan.id);
-    setBillingNoticeOpen((v) => !v);
+  const handleCopyCode = () => {
+    navigator.clipboard?.writeText(accessCode).catch(() => {});
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1800);
   };
 
-  const handleOpenInvite = () => {
-    const raw = crypto?.randomUUID?.().replace(/-/g, '').slice(0, 8).toUpperCase() ?? Date.now().toString(36).toUpperCase();
-    setInviteToken(`PLN-${raw}`);
-    setCopiedLink(false);
-    setInviteOpen(true);
+  const handleCheckPayment = () => {
+    if (checking) return;
+    setChecking(true);
+    setCheckStatusText(null);
+    window.setTimeout(() => {
+      setChecking(false);
+      setCheckStatusText(
+        isEn
+          ? 'Automatic payment confirmation is not connected on the server yet. Once the payment webhook is enabled, access opens automatically within seconds after payment.'
+          : 'Автоматическое подтверждение оплаты ещё не подключено на сервере. После подключения платёжного шлюза доступ будет открываться сам через несколько секунд после оплаты — без пересылки ключей.'
+      );
+    }, 450);
   };
 
-  const handleCopyDeepLink = () => {
-    const url = `pilgrim://join/${inviteToken}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1800);
-  };
-
-  const slotsFull = devices.length >= activePlan.devicesLimit;
+  const slotsArray = Array.from({ length: activePlan.devicesLimit }, (_, idx) => devices[idx] ?? null);
 
   return (
-    <div className="space-y-6 pb-32 lg:pb-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/[0.08] pb-4">
-        <div>
-          <h1 className="font-luxury text-2xl font-semibold tracking-tight text-[#F4EFE6]">
-            {isEn ? 'Monthly Plan & Devices' : 'Ежемесячный тариф и устройства'}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#A8A095] mt-1">
-            {isVpnOnly
-              ? isEn
-                ? 'One key for encrypted SLN-3 tunnel, leak protection, and up to 3 personal devices.'
-                : 'Один ключ на защищённый туннель SLN-3, исключения приложений и до 3 личных устройств.'
-              : isEn
-                ? 'One subscription for voice, video, streaming, large media, and VPN access.'
-                : 'Одна подписка на связь, звонки, видеосвязь, стриминг, медиафайлы и VPN-доступ.'}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenAmbassador}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#D6B87C]/12 hover:bg-[#D6B87C]/20 border border-[#D6B87C]/35 text-xs font-semibold text-[#E7CFA2] transition-colors whitespace-nowrap shrink-0 self-start cursor-pointer"
-        >
-          {isEn ? 'Ambassador Program →' : 'Программа амбассадоров →'}
-        </button>
+    <div className="space-y-6 pb-32 lg:pb-8 max-w-4xl mx-auto">
+      <div className="border-b border-white/[0.08] pb-4 space-y-1.5">
+        <h1 className="font-luxury text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4EFE6]">
+          {isEn ? 'Access & Monthly Support' : 'Оформление доступа'}
+        </h1>
+        <p className="text-xs sm:text-sm text-[#A8A095] leading-relaxed">
+          {isEn
+            ? '30 days of private access with automatic renewal reminder and up to 3 personal devices.'
+            : 'Месяц спокойной защиты: без ручных ключей и сложных настроек. До 3 своих устройств.'}
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Single 400 RUB Monthly Plan Card */}
-        <section className="lg:col-span-7 bg-[#0C101B]/95 border border-[#D6B87C]/45 rounded-2xl p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/[0.07] pb-4">
-            <div>
-              <h2 className="font-luxury text-xl font-semibold text-[#F4EFE6]">
-                {activePlan.label}
+      {needsKeyNotice && (
+        <div
+          role="status"
+          className="rounded-2xl bg-[#D6B87C]/12 border border-[#D6B87C]/35 px-4 py-3.5 text-xs sm:text-sm text-[#F4EFE6] leading-relaxed"
+        >
+          {isEn
+            ? 'Activate access below to connect. No technical keys need to be copied manually.'
+            : 'Чтобы включить защиту, оформите доступ ниже. Копировать и вставлять ключи вручную больше не нужно.'}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Main clear subscription / donation card */}
+        <section className="lg:col-span-7 bg-[#0C101B]/95 border border-[#D6B87C]/40 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-4">
+            <div className="space-y-1">
+              <h2 className="font-luxury text-xl sm:text-2xl font-semibold text-[#F4EFE6]">
+                {isEn ? 'Monthly Access' : 'Месячный доступ'}
               </h2>
-              <p className="text-xs text-[#9B9488] mt-0.5">
-                {activePlan.speedPolicy} · {activePlan.perMonthNote}
+              <p className="text-xs text-[#9B9488]">
+                {isEn ? '30 days · 1 owner · up to 3 devices' : '30 дней · 1 владелец · до 3 устройств'}
               </p>
             </div>
             <div className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#E7CFA2]">
@@ -209,213 +163,223 @@ export function SubscriptionView({
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C8B99B]">
-              {isEn ? 'Included now' : 'Что входит в тариф'}
-            </h3>
-            <ul className="divide-y divide-white/[0.05]">
-              {includedFeatures.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li
-                    key={item.label}
-                    className="py-2.5 flex items-center justify-between gap-3 text-sm text-[#F4EFE6]"
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon className="w-4 h-4 text-[#E7CFA2] shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <Check className="w-4 h-4 text-[#E7CFA2] shrink-0" aria-hidden="true" />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          {pausedFeatures.length > 0 && (
-            <div className="space-y-2 border-t border-white/[0.07] pt-4">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#8C8881]">
-                {isEn ? 'On pause' : 'На паузе'}
-              </h3>
-              <ul className="divide-y divide-white/[0.04]">
-                {pausedFeatures.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <li
-                      key={item.label}
-                      className="py-2.5 flex items-center justify-between gap-3 text-sm text-[#8C8881]"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Icon className="w-4 h-4 text-[#7E7A72] shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-xs text-[#9B9488] whitespace-nowrap shrink-0">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Paused' : 'На паузе'}</span>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
+          <ul className="space-y-3">
+            {includedFeatures.map((item) => {
+              const Icon = item.icon;
+              return (
+                <li
+                  key={item.label}
+                  className="flex items-start gap-3 text-sm text-[#F4EFE6] leading-snug"
+                >
+                  <Icon className="w-4 h-4 text-[#E7CFA2] shrink-0 mt-0.5" />
+                  <span>{item.label}</span>
+                </li>
+              );
+            })}
+          </ul>
 
           <div className="pt-1 space-y-2.5">
             <button
               type="button"
-              onClick={handleOpenBillingNotice}
-              className="w-full min-h-[48px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-sm font-semibold transition-colors cursor-pointer"
+              onClick={() => {
+                onSelectPlan(activePlan.id);
+                setCheckStatusText(null);
+                setDonationOpen(true);
+              }}
+              className="w-full min-h-[50px] px-5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              {isEn ? 'Connect plan · 400 ₽ / mo' : 'Подключить подписку · 400 ₽ / мес'}
+              <HeartHandshake className="w-4 h-4 shrink-0" />
+              <span>
+                {isEn
+                  ? `Proceed to support · ${activePlan.priceRub} ₽`
+                  : `Оформить доступ · ${activePlan.priceRub} ₽ / мес`}
+              </span>
             </button>
 
-            {billingNoticeOpen && (
-              <div
-                className="rounded-xl bg-[#131826] border border-[#D6B87C]/30 p-3.5 text-xs text-[#DFD8CA] leading-relaxed"
-                role="status"
-              >
-                {isEn
-                  ? 'Automatic payment gateway & personal SLN-2 key provisioning (up to 3 owner devices) connects once gateway billing is enabled on the server.'
-                  : 'Приём оплаты (400 ₽/мес) с автоматической выдачей персонального ключа доступа до 3 устройств подключается через платёжный шлюз. Пока доступ выдаётся вручную в Инженерном отсеке.'}
-              </div>
-            )}
+            <p className="text-[11px] text-[#8E877B] text-center leading-relaxed">
+              {isEn
+                ? 'After 30 days, access simply pauses until the next monthly contribution.'
+                : 'Через 30 дней доступ ставится на паузу до следующего ежемесячного продления.'}
+            </p>
           </div>
         </section>
 
-        {/* Owner Devices Slots */}
+        {/* Strict 3-device visual slots */}
         <section className="lg:col-span-5 bg-[#0C101B]/95 border border-white/[0.08] rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-baseline justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[#F4EFE6]">
-                {isEn ? 'Your devices' : 'Устройства владельца'}
+                {isEn ? 'Your devices' : 'Ваши устройства'}
               </h2>
-              <p className="text-xs font-mono tabular-nums text-[#9B9488] mt-0.5">
+              <p className="text-xs text-[#9B9488] mt-0.5">
                 {isEn
-                  ? `${devices.length} of ${activePlan.devicesLimit} personal slots`
-                  : `Подключено ${devices.length} из ${activePlan.devicesLimit} личных`}
+                  ? 'Maximum 3 devices per subscription'
+                  : 'Максимум 3 устройства на одну подписку'}
               </p>
             </div>
-            <button
-              type="button"
-              disabled={slotsFull}
-              onClick={handleOpenInvite}
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-40 text-[#090B10] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              {isEn ? 'Add' : 'Добавить'}
-            </button>
+            <span className="font-mono tabular-nums text-xs font-semibold text-[#E7CFA2] shrink-0">
+              {devices.length} / {activePlan.devicesLimit}
+            </span>
           </div>
 
-          <div className="divide-y divide-white/[0.06]">
-            {devices.map((dev) => (
-              <div key={dev.id} className="py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#181B26] border border-white/[0.06] flex items-center justify-center shrink-0 text-[#B8C0D0]">
-                    {dev.platform.includes('macOS') || dev.platform.includes('Linux') || dev.platform.includes('Windows') ? (
-                      <Laptop className="w-4 h-4" />
-                    ) : (
-                      <Smartphone className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#F1F3F8] truncate">{dev.name}</div>
-                    <div className="text-xs text-[#868E9E] flex items-center gap-1.5">
-                      <span>{dev.platform}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {dev.isCurrent ? (isEn ? 'This device' : 'Текущее устройство') : dev.lastActive}
-                      </span>
+          <div className="space-y-2">
+            {slotsArray.map((dev, index) =>
+              dev ? (
+                <div
+                  key={dev.id}
+                  className="px-3.5 py-3 rounded-xl bg-[#121725] border border-[#D6B87C]/25 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#1A2134] flex items-center justify-center shrink-0 text-[#E7CFA2]">
+                      {dev.platform.includes('macOS') ||
+                      dev.platform.includes('Linux') ||
+                      dev.platform.includes('Windows') ? (
+                        <Laptop className="w-4 h-4" />
+                      ) : (
+                        <Smartphone className="w-4 h-4" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-[#F1F3F8] truncate">{dev.name}</div>
+                      <div className="text-[11px] text-[#9B9488]">
+                        {dev.isCurrent ? (isEn ? 'This device' : 'Это устройство') : dev.lastActive}
+                      </div>
                     </div>
                   </div>
+                  {!dev.isCurrent && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveDevice(dev.id)}
+                      aria-label={isEn ? `Unlink ${dev.name}` : `Отвязать ${dev.name}`}
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#868E9E] hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
-
-                {!dev.isCurrent && (
-                  <button
-                    type="button"
-                    onClick={() => onRemoveDevice(dev.id)}
-                    aria-label={isEn ? `Unlink ${dev.name}` : `Отвязать ${dev.name}`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#868E9E] hover:text-rose-400 hover:bg-white/[0.04] transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            ))}
+              ) : (
+                <div
+                  key={`empty-${index}`}
+                  className="px-3.5 py-3 rounded-xl border border-dashed border-white/[0.1] flex items-center justify-between text-xs text-[#7E7A72]"
+                >
+                  <span>
+                    {isEn ? `Slot ${index + 1} · available` : `Слот ${index + 1} · свободен`}
+                  </span>
+                  <span className="text-[11px]">
+                    {isEn ? 'Auto-bind' : 'Автопривязка'}
+                  </span>
+                </div>
+              )
+            )}
           </div>
+
+          <p className="text-[11px] text-[#8E877B] leading-relaxed">
+            {isEn
+              ? 'If you try to sign in on a 4th device, you can unlink one of the old slots here.'
+              : 'Подключить 4-е устройство сразу не получится — сначала нужно отвязать одно из прежних.'}
+          </p>
         </section>
       </div>
 
-      {inviteOpen && (
+      {/* Donation / payment modal with personal short code & honest server check */}
+      {donationOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/78 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={isEn ? 'Link new device' : 'Привязка нового устройства'}
+          aria-label={isEn ? 'Support & activate access' : 'Поддержка проекта и активация'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDonationOpen(false);
+          }}
         >
-          <div className="w-full sm:max-w-md bg-[#11131B] border border-white/[0.1] rounded-t-3xl sm:rounded-3xl p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <QrCode className="w-5 h-5 text-[#E7CFA2]" />
-                <h3 className="text-base font-semibold text-[#F1F3F8]">
-                  {isEn ? 'Link another device' : 'Привязать ещё одно устройство'}
+          <div className="w-full sm:max-w-md bg-[#0A0D16] border border-[#D6B87C]/35 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="font-luxury text-xl font-semibold text-[#FFF8EB]">
+                  {isEn ? 'Support & Activation' : 'Поддержка проекта · 400 ₽'}
                 </h3>
+                <p className="text-xs text-[#9B9488]">
+                  {isEn
+                    ? 'Monthly contribution · 30 days · up to 3 devices'
+                    : 'Ежемесячный вклад · 30 дней · до 3 устройств'}
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => setInviteOpen(false)}
-                aria-label={isEn ? 'Close dialog' : 'Закрыть окно'}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#868E9E] hover:text-[#F1F3F8] cursor-pointer"
+                onClick={() => setDonationOpen(false)}
+                aria-label={isEn ? 'Close' : 'Закрыть'}
+                className="min-h-[44px] min-w-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-xl text-[#9B9488] hover:text-[#F4EFE6] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-[#868E9E] leading-relaxed">
-              {isEn ? 'One-time link token expires in ' : 'Одноразовый токен действует '}
-              <span className="font-mono tabular-nums text-[#F1F3F8]">
-                {inviteSeconds}
-                {isEn ? 's' : 'с'}
-              </span>
-              {isEn ? ' (up to 3 owner devices per plan).' : ' (до 3 устройств на один аккаунт).'}
-            </p>
-
-            <div className="flex justify-center py-2">
-              <div className="p-4 bg-[#F1F3F8] rounded-2xl">
-                <svg
-                  viewBox={`0 0 ${qrMatrix.size} ${qrMatrix.size}`}
-                  className="w-40 h-40"
-                  aria-label={isEn ? 'One-time QR code' : 'Одноразовый QR-код'}
+            <div className="rounded-2xl bg-[#111624] border border-white/[0.08] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-[#A8A095]">
+                  {isEn ? 'Your access code' : 'Ваш код подписки'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#D6B87C]/15 hover:bg-[#D6B87C]/25 text-xs font-medium text-[#E7CFA2] cursor-pointer"
                 >
-                  {qrMatrix.cells.map((filled, idx) =>
-                    filled ? (
-                      <rect
-                        key={idx}
-                        x={idx % qrMatrix.size}
-                        y={Math.floor(idx / qrMatrix.size)}
-                        width="1"
-                        height="1"
-                        fill="#090A0F"
-                      />
-                    ) : null
-                  )}
-                </svg>
+                  {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedCode ? (isEn ? 'Copied' : 'Скопировано') : isEn ? 'Copy' : 'Копия'}</span>
+                </button>
               </div>
+              <div className="font-mono text-2xl font-semibold tracking-[0.14em] text-[#FFF3D6]">
+                {accessCode}
+              </div>
+              <p className="text-xs text-[#C8C1B4] leading-relaxed">
+                {isEn
+                  ? 'Include this short code in your payment comment so the server links the 30-day subscription directly to your device with zero VPN keys.'
+                  : 'Этот короткий код привязывает оплату именно к вашему устройству — сервер сам откроет доступ на 30 дней без отправки ключей.'}
+              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyDeepLink}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#090B10] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-            >
-              {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copiedLink
-                ? isEn
-                  ? 'Link copied'
-                  : 'Ссылка скопирована'
-                : isEn
-                  ? 'Copy device link'
-                  : 'Скопировать ссылку для устройства'}
-            </button>
+            {checkStatusText && (
+              <div
+                role="status"
+                className="rounded-xl bg-[#131826] border border-[#D6B87C]/25 px-3.5 py-3 text-xs text-[#DFD8CA] leading-relaxed"
+              >
+                {checkStatusText}
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={checking}
+                onClick={handleCheckPayment}
+                className="w-full min-h-[48px] rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] disabled:opacity-60 text-[#090B10] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${checking ? 'animate-spin' : ''}`} />
+                <span>
+                  {checking
+                    ? isEn
+                      ? 'Checking...'
+                      : 'Проверяем...'
+                    : isEn
+                      ? 'I paid — check status'
+                      : 'Я оплатил — проверить статус'}
+                </span>
+              </button>
+
+              {onOpenSupport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDonationOpen(false);
+                    onOpenSupport();
+                  }}
+                  className="w-full min-h-[44px] rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-medium text-[#E7CFA2] inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{isEn ? 'Contact support' : 'Написать в поддержку'}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

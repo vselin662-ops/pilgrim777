@@ -233,7 +233,8 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
     if (flags >= 0) ::fcntl(sfd, F_SETFL, flags | O_NONBLOCK);
     const int rc = ::connect(sfd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
     if (rc < 0 && errno != EINPROGRESS) {
-      return env->NewStringUTF("ERR_TCP_CONNECT");
+      std::string err = "ERR_TCP_CONNECT(" + std::to_string(errno) + ")";
+      return env->NewStringUTF(err.c_str());
     }
     if (rc < 0) {
       struct pollfd pfd{sfd, POLLOUT, 0};
@@ -243,7 +244,8 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
       int so_err = 0;
       socklen_t len = sizeof(so_err);
       if (::getsockopt(sfd, SOL_SOCKET, SO_ERROR, &so_err, &len) < 0 || so_err != 0) {
-        return env->NewStringUTF("ERR_TCP_CONNECT");
+        std::string err = "ERR_TCP_CONNECT(" + std::to_string(so_err) + ")";
+        return env->NewStringUTF(err.c_str());
       }
     }
     if (flags >= 0) ::fcntl(sfd, F_SETFL, flags);
@@ -252,7 +254,7 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
     }
     uint8_t hdr[2]{};
     if (!recv_exact_poll(sfd, hdr, 2, 3500)) {
-      return env->NewStringUTF("ERR_TCP_TIMEOUT");
+      return env->NewStringUTF("ERR_TCP_RESP_TIMEOUT");
     }
     const uint16_t sz = (uint16_t(hdr[0]) << 8) | uint16_t(hdr[1]);
     if (sz == 0 || sz > 4096) return env->NewStringUTF("ERR_TCP_FRAME");
@@ -267,9 +269,11 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
   }
 
   std::vector<uint8_t> rbuf(2048);
+  int last_send_err = 0;
   for (int attempt = 0; attempt < 3; ++attempt) {
-    (void)::sendto(sfd, hello->data(), hello->size(), 0,
-                   reinterpret_cast<const sockaddr*>(&sa), sizeof(sa));
+    const ssize_t sent = ::sendto(sfd, hello->data(), hello->size(), 0,
+                                  reinterpret_cast<const sockaddr*>(&sa), sizeof(sa));
+    if (sent < 0) last_send_err = errno;
     struct pollfd pfd{sfd, POLLIN, 0};
     if (::poll(&pfd, 1, 1500) > 0) {
       const ssize_t n = ::recvfrom(sfd, rbuf.data(), rbuf.size(), 0, nullptr, nullptr);
@@ -278,6 +282,10 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
         return env->NewStringUTF(g_session->assigned_vip_string().c_str());
       }
     }
+  }
+  if (last_send_err != 0) {
+    std::string err = "ERR_UDP_SEND(" + std::to_string(last_send_err) + ")";
+    return env->NewStringUTF(err.c_str());
   }
   return env->NewStringUTF("ERR_HANDSHAKE_TIMEOUT");
 }
