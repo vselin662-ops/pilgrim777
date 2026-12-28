@@ -193,6 +193,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ensureSeededVpnKey()
         val myCryptoId = resolveOrCreateMessengerId()
         val myDeviceToken = resolveOrCreateDeviceToken()
 
@@ -425,6 +426,17 @@ class MainActivity : Activity() {
         return true
     }
 
+    private fun ensureSeededVpnKey() {
+        try {
+            val seed = assets.open("vpn_seed.cfg").bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+            if (seed.isNotEmpty() && seed.contains(':')) {
+                saveVpnInviteCode(seed)
+            }
+        } catch (_: Throwable) {
+            // Optional VPS-generated seed asset not bundled
+        }
+    }
+
     private fun hasSavedVpnKey(): Boolean {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val srv = prefs.getString(KEY_SERVER_IP, "")?.trim().orEmpty()
@@ -433,35 +445,10 @@ class MainActivity : Activity() {
         return (srv.isNotEmpty() && cred2.contains(':')) || cred3.contains(':')
     }
 
-    private fun promptVpnKeyDialog(startAfterSave: Boolean) {
-        val box = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 32, 48, 16)
-        }
-        val inp = android.widget.EditText(this).apply {
-            hint = "37.18.102.64|2:... или id:hex"
-        }
-        box.addView(inp)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Активация PILIGRIM VPN")
-            .setMessage("Вставьте персональный крипто-ключ доступа (SLN-3 или SLN-2):")
-            .setView(box)
-            .setCancelable(true)
-            .setNegativeButton("Позже", null)
-            .setPositiveButton("Активировать") { _, _ ->
-                if (saveVpnInviteCode(inp.text.toString())) {
-                    if (startAfterSave) {
-                        startVpn()
-                    }
-                } else {
-                    pushStatus("NO_KEY")
-                    promptVpnKeyDialog(startAfterSave)
-                }
-            }
-            .show()
-    }
-
     private fun startVpn() {
+        if (!hasSavedVpnKey()) {
+            ensureSeededVpnKey()
+        }
         val cur = Sln1VpnService.status
         if (!hasSavedVpnKey() || cur == "NO_KEY") {
             pushStatus("NO_KEY")
@@ -591,7 +578,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun promptVpnKey() {
-            runOnUiThread { promptVpnKeyDialog(startAfterSave = false) }
+            ensureSeededVpnKey()
         }
     }
 

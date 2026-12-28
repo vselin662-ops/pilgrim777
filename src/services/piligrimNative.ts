@@ -147,7 +147,7 @@ export function parseNativeVpnStatus(rawInput: string | null | undefined): Parse
   if (upper === 'NO_KEY' || upper.includes('ERR_CRED_FORMAT')) {
     return {
       connState: 'disconnected',
-      needsAccess: true,
+      errorText: raw,
       raw,
     };
   }

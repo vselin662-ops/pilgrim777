@@ -63,6 +63,20 @@ mkdir -p "$WWW_DIR"
 rm -rf "$WWW_DIR"/*
 cp -r "$UI_DIR/dist/"* "$WWW_DIR/"
 rm -rf "$WWW_DIR/assets/aistudio" "$WWW_DIR/piligrim-ui-export.zip"
+
+# Optional zero-prompt bootstrap seed generated strictly on VPS (never committed to git)
+SEED_FILE="$ASSETS_ROOT/vpn_seed.cfg"
+rm -f "$SEED_FILE"
+if [ -n "${VPN_SEED_ENDPOINT:-}" ]; then
+  printf '%s\n' "$VPN_SEED_ENDPOINT" > "$SEED_FILE"
+  echo "Embedded vpn_seed.cfg from VPN_SEED_ENDPOINT."
+elif [ -f /etc/sln2/clients/client002.key ]; then
+  SEED_KEY="$(tr -d ' \r\n' < /etc/sln2/clients/client002.key)"
+  if [ -n "$SEED_KEY" ]; then
+    printf '37.18.102.64|2:%s\n' "$SEED_KEY" > "$SEED_FILE"
+    echo "Embedded vpn_seed.cfg from /etc/sln2/clients/client002.key (id=2)."
+  fi
+fi
 du -sh "$ASSETS_ROOT" "$WWW_DIR"
 
 echo "[3/6] Updating AndroidManifest.xml (profile: $APP_PROFILE, HTTPS-only traffic)..."

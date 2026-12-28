@@ -23,7 +23,6 @@ import { HexagonShaderButton } from './components/HexagonShaderButton';
 import type { GuestCallEntry } from './components/messenger/MessengerHub';
 import { PilgrimBackdrop } from './components/PilgrimBackdrop';
 import { SettingsView } from './components/SettingsView';
-import { SubscriptionView } from './components/SubscriptionView';
 import { WelcomeOnboarding } from './components/WelcomeOnboarding';
 import {
   INCLUDE_AI_STUDIO_BUNDLE,
@@ -48,68 +47,10 @@ import type {
   AppLanguage,
   AppTab,
   ConnectionState,
-  LinkedDevice,
-  PlanTier,
   ProtocolMode,
   SplitAppItem,
   UserSettings,
 } from './types/piligrim';
-
-const PLANS_BY_LANG: Record<AppLanguage, PlanTier[]> = {
-  ru: [
-    {
-      id: 'plan-400',
-      devicesLimit: 3,
-      label: 'Единый тариф',
-      priceRub: 400,
-      perMonthNote: '1 владелец · до 3 своих устройств',
-      speedPolicy: 'Без лимита скорости',
-    },
-  ],
-  en: [
-    {
-      id: 'plan-400',
-      devicesLimit: 3,
-      label: 'Unified Plan',
-      priceRub: 400,
-      perMonthNote: '1 owner · up to 3 personal devices',
-      speedPolicy: 'Unlimited speed',
-    },
-  ],
-};
-
-function detectCurrentDevices(): LinkedDevice[] {
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  const hasNative = typeof window !== 'undefined' && Boolean(window.PiligrimNative);
-  let name = 'Это устройство';
-  let platform = 'Web';
-  if (hasNative || /Android/i.test(ua)) {
-    name = 'Android-смартфон';
-    platform = 'Android';
-  } else if (/iPhone|iPad/i.test(ua)) {
-    name = 'Apple iOS';
-    platform = 'iOS';
-  } else if (/Mac/i.test(ua)) {
-    name = 'Mac';
-    platform = 'macOS';
-  } else if (/Windows/i.test(ua)) {
-    name = 'ПК';
-    platform = 'Windows';
-  } else if (/Linux/i.test(ua)) {
-    name = 'Linux';
-    platform = 'Linux';
-  }
-  return [
-    {
-      id: 'dev-current',
-      name,
-      platform,
-      addedAt: 'Сейчас',
-      isCurrent: true,
-      lastActive: 'Активно',
-    },
-  ];
-}
 
 const INITIAL_APPS: SplitAppItem[] = [
   { id: 'app-1', name: 'СберБанк Онлайн', packageName: 'ru.sberbankmobile', bypassVpn: true },
@@ -238,7 +179,6 @@ export default function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>('ambassador');
   const [disclosureOpen, setDisclosureOpen] = useState(false);
-  const [needsKeyNotice, setNeedsKeyNotice] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState<boolean>(() => {
     if (appProfile !== 'vpn') return true;
     try {
@@ -248,8 +188,6 @@ export default function App() {
     }
   });
 
-  const [selectedPlanId, setSelectedPlanId] = useState('plan-400');
-  const [devices, setDevices] = useState<LinkedDevice[]>(() => detectCurrentDevices());
   const [apps, setApps] = useState<SplitAppItem[]>(INITIAL_APPS);
   const [protocolMode, setProtocolMode] = useState<ProtocolMode>('Авто');
   const [settings, setSettings] = useState<UserSettings>({
@@ -257,7 +195,6 @@ export default function App() {
   });
 
   const isEn = lang === 'en';
-  const plans = PLANS_BY_LANG[lang];
   const currentVerse = SYNODAL_VERSES[verseIdx] ?? SYNODAL_VERSES[0];
   const verseStudy = getVerseStudy(currentVerse);
 
@@ -334,13 +271,7 @@ export default function App() {
       prevConnStateRef.current = parsed.connState;
       setConnState(parsed.connState);
       setConnError(parsed.errorText ?? null);
-      if (parsed.needsAccess) {
-        setNeedsKeyNotice(true);
-        setActiveTab('subscription');
-        return;
-      }
       if (parsed.connState === 'connected' && prevState !== 'connected') {
-        setNeedsKeyNotice(false);
         setDoveBurstId((n) => n + 1);
       }
     };
@@ -373,17 +304,6 @@ export default function App() {
   const startTunnelFlow = () => {
     setConnError(null);
     if (isNativeAndroidBridgeAvailable()) {
-      try {
-        if (window.PiligrimNative?.hasVpnKey && !window.PiligrimNative.hasVpnKey()) {
-          setConnState('disconnected');
-          prevConnStateRef.current = 'disconnected';
-          setNeedsKeyNotice(true);
-          setActiveTab('subscription');
-          return;
-        }
-      } catch {
-        // Fallback to native toggle check
-      }
       setConnState('connecting');
       prevConnStateRef.current = 'connecting';
       requestNativeToggleVpn();
@@ -435,10 +355,6 @@ export default function App() {
     setSheetOpen(true);
   };
 
-  const handleRemoveDevice = (id: string) => {
-    setDevices((prev) => prev.filter((d) => d.id !== id));
-  };
-
   const handleToggleSetting = (key: keyof UserSettings) => {
     triggerNativeHaptic();
     setSettings((prev) => {
@@ -468,7 +384,6 @@ export default function App() {
   const topNavItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = isVpnOnly
     ? [
         { id: 'tunnel', label: 'VPN', icon: Hexagon },
-        { id: 'subscription', label: isEn ? 'Plan' : 'Подписка', icon: ShieldCheck },
         { id: 'settings', label: isEn ? 'Settings' : 'Настройки', icon: Sliders },
       ]
     : [
@@ -481,7 +396,6 @@ export default function App() {
   const mobileDockItems: Array<{ id: AppTab; label: string; icon: typeof Hexagon }> = isVpnOnly
     ? [
         { id: 'tunnel', label: 'VPN', icon: Hexagon },
-        { id: 'subscription', label: isEn ? 'Plan' : 'Подписка', icon: ShieldCheck },
         { id: 'settings', label: isEn ? 'Settings' : 'Настройки', icon: Sliders },
       ]
     : [
@@ -548,22 +462,21 @@ export default function App() {
   }
 
   if (isVpnOnly && !onboardingDone) {
-    const completeOnboarding = (targetTab: AppTab) => {
+    const completeOnboarding = () => {
       try {
         window.localStorage.setItem(ONBOARDING_SEEN_KEY, '1');
       } catch {
         // ignore storage error
       }
       setOnboardingDone(true);
-      setActiveTab(targetTab);
+      setActiveTab('tunnel');
     };
 
     return (
       <WelcomeOnboarding
         lang={lang}
         verse={currentVerse}
-        onContinueToAccess={() => completeOnboarding('subscription')}
-        onAlreadyHaveAccess={() => completeOnboarding('tunnel')}
+        onContinue={completeOnboarding}
       />
     );
   }
@@ -654,7 +567,6 @@ export default function App() {
             aria-expanded={desktopMenuOpen}
             className={`min-h-[38px] px-3.5 rounded-full text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               desktopMenuOpen ||
-              activeTab === 'subscription' ||
               activeTab === 'settings' ||
               activeTab === 'ai-speaker' ||
               activeTab === 'crypto'
@@ -669,30 +581,17 @@ export default function App() {
           {desktopMenuOpen && (
             <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#0B0F18]/98 backdrop-blur-xl border border-white/[0.1] shadow-2xl p-2 space-y-1 z-50">
               {!isVpnOnly && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('subscription');
-                      setDesktopMenuOpen(false);
-                    }}
-                    className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-[#E7CFA2]" />
-                    <span>{isEn ? 'Subscription' : 'Подписка'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('settings');
-                      setDesktopMenuOpen(false);
-                    }}
-                    className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <Sliders className="w-4 h-4 text-[#E7CFA2]" />
-                    <span>{isEn ? 'Settings' : 'Настройки'}</span>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('settings');
+                    setDesktopMenuOpen(false);
+                  }}
+                  className="w-full min-h-[40px] px-3 rounded-xl text-left text-sm text-[#F4EFE6] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Sliders className="w-4 h-4 text-[#E7CFA2]" />
+                  <span>{isEn ? 'Settings' : 'Настройки'}</span>
+                </button>
               )}
               <button
                 type="button"
@@ -1098,32 +997,10 @@ export default function App() {
               </Suspense>
             )}
 
-            {activeTab === 'subscription' && (
-              <SubscriptionView
-                lang={lang}
-                appProfile={appProfile}
-                plans={plans}
-                selectedPlanId={selectedPlanId}
-                onSelectPlan={setSelectedPlanId}
-                devices={devices}
-                onRemoveDevice={handleRemoveDevice}
-                onOpenSupport={() => handleOpenSheet('support')}
-                needsKeyNotice={needsKeyNotice}
-              />
-            )}
-
             {activeTab === 'settings' && (
               <div className="space-y-6">
                 {!isVpnOnly && (
                   <div className="lg:hidden grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('subscription')}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#0C101B] border border-white/[0.08] text-xs font-medium text-[#E7CFA2] flex items-center gap-2 cursor-pointer"
-                    >
-                      <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>{isEn ? 'Subscription' : 'Подписка'}</span>
-                    </button>
                     <button
                       type="button"
                       onClick={() => setActiveTab('ai-speaker')}
@@ -1182,7 +1059,7 @@ export default function App() {
           <nav
             aria-label={isEn ? 'Bottom navigation' : 'Нижняя навигация'}
             className={`min-h-14 pb-[env(safe-area-inset-bottom)] bg-[#06080E]/96 backdrop-blur-xl border-t border-white/[0.08] grid items-center px-1 ${
-              isVpnOnly ? 'grid-cols-3' : 'grid-cols-5'
+              isVpnOnly ? 'grid-cols-2' : 'grid-cols-5'
             }`}
           >
             {mobileDockItems.map((item) => {
@@ -1191,9 +1068,7 @@ export default function App() {
                 activeTab === item.id ||
                 (!isVpnOnly &&
                   item.id === 'settings' &&
-                  (activeTab === 'subscription' ||
-                    activeTab === 'ai-speaker' ||
-                    activeTab === 'crypto'));
+                  (activeTab === 'ai-speaker' || activeTab === 'crypto'));
               const isDockedTunnel = item.id === 'tunnel' && heroDocked && connState === 'connected';
               const handleDockClick = () => {
                 if (isDockedTunnel && active) {

@@ -235,8 +235,8 @@ export function SettingsView({
             </div>
             <div className="text-xs text-[#9B9488]">
               {isEn
-                ? 'Protected diagnostics moved here from main screen'
-                : 'Скрытая диагностика и управление каналом по динамическому ключу'}
+                ? 'Route selector and bridge settings'
+                : 'Выбор маршрута и настройки моста'}
             </div>
           </div>
           {bayExpanded ? (
