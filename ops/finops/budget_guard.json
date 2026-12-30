@@ -1,0 +1,10 @@
+{
+  "vps_monthly_budget_usd": 15,
+  "daily_ai_budget_calls": 500,
+  "daily_gpu_budget_calls": 50,
+  "gpu_idle_shutdown_min": 15,
+  "disk_alert_percent": 80,
+  "journal_max_mb": 200,
+  "media_ttl_hours": 24,
+  "tmp_stale_days": 2
+}

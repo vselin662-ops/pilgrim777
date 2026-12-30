@@ -16,8 +16,8 @@ struct ClientConfig {
   crypto::Bytes32 psk{};
   wire::TransportMode mode = wire::TransportMode::StealthUdpQuic;
   uint16_t mtu_hint = 1280;
-  uint16_t pad_min = 12;
-  uint16_t pad_max = 96;
+  uint16_t pad_min = 0;
+  uint16_t pad_max = 16;
   bool turn_wrap = false;
   uint16_t turn_channel = 0x4001;
 };

@@ -1,0 +1,42 @@
+services:
+  piligrim-web:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "server.ts"]
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    volumes:
+      - .:/app:ro
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      RELAY_UPSTREAM_URL: "${RELAY_UPSTREAM_URL:-https://selin777ru.duckdns.org}"
+      DAILY_AI_BUDGET_CALLS: "${DAILY_AI_BUDGET_CALLS:-500}"
+      DAILY_GPU_BUDGET_CALLS: "${DAILY_GPU_BUDGET_CALLS:-50}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GPU_WORKER_URL: "${GPU_WORKER_URL:-}"
+      GPU_WORKER_TOKEN: "${GPU_WORKER_TOKEN:-}"
+    ports:
+      - "127.0.0.1:3000:3000"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

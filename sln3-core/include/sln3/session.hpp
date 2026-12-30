@@ -43,14 +43,15 @@ struct ServerConfig {
   std::string tun_name = "sln3tun0";
   std::string tun_cidr = "10.93.0.1/24";
   uint16_t mtu = 1280;
-  uint16_t pad_min = 12;
-  uint16_t pad_max = 96;
+  uint16_t pad_min = 0;
+  uint16_t pad_max = 16;
   bool bridge_mode = false;       // Forward opaque PSK-tagged datagrams to foreign Exit node
   std::string bridge_exit_ip;
   uint16_t bridge_exit_port = 9443;
   std::string decoy_upstream_ip = "127.0.0.1";
   uint16_t decoy_upstream_port = 80;
   uint64_t session_timeout_sec = 300;
+  std::size_t max_sessions = 256;
 };
 
 // Pure protocol router / session table (independent of raw OS sockets for easy unit testing + embedding)

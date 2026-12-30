@@ -54,8 +54,11 @@ def verify_bearer_token(authorization: Optional[str] = Header(default=None)) -> 
 
 def decode_base64_image(raw: str) -> Image.Image:
     payload = raw.split(",", 1)[-1].strip()
-    raw_bytes = base64.b64decode(payload)
-    return Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    try:
+        raw_bytes = base64.b64decode(payload, validate=True)
+        return Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid base64 image payload.") from exc
 
 
 def resolution_dims(
@@ -133,21 +136,21 @@ class ImageRequest(BaseModel):
     steps: int = Field(default=24, ge=4, le=50)
     guidanceScale: float = Field(default=3.5, ge=1.0, le=12.0)
     seed: Optional[int] = None
-    referenceImageBase64: Optional[str] = None
+    referenceImageBase64: Optional[str] = Field(default=None, max_length=8_000_000)
 
 
 class VideoRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=3000)
-    omniTimecode: str = ""
-    shotMode: str = "omni"
-    aspectRatio: str = "16:9"
+    omniTimecode: str = Field(default="", max_length=800)
+    shotMode: str = Field(default="omni", max_length=32)
+    aspectRatio: str = Field(default="16:9", max_length=16)
     resolution: Literal["720p", "1080p", "4K"] = "1080p"
     durationSec: int = Field(default=5, ge=2, le=10)
     fps: int = Field(default=16, ge=8, le=30)
     steps: int = Field(default=28, ge=8, le=50)
     seed: Optional[int] = None
-    startFrameBase64: Optional[str] = None
-    endFrameBase64: Optional[str] = None
+    startFrameBase64: Optional[str] = Field(default=None, max_length=8_000_000)
+    endFrameBase64: Optional[str] = Field(default=None, max_length=8_000_000)
 
 
 @app.get("/health", dependencies=[Depends(verify_bearer_token)])
@@ -173,7 +176,7 @@ async def generate_image(req: ImageRequest):
 
     if ENGINE_MODE == "comfyui":
         # Forward clean prompt to local ComfyUI API workflow when COMFYUI_URL is active
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=180.0, follow_redirects=False) as client:
             resp = await client.get(f"{COMFYUI_URL}/system_stats")
             if resp.status_code != 200:
                 raise HTTPException(status_code=502, detail="ComfyUI local server is not reachable.")

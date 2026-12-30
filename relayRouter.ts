@@ -1,3 +1,10 @@
+/*
+ * ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+ * ⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠀⠀⠀⠀⠀⠀
+ * ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+ *            ИИСУС ЖИВ!
+ *  Секретов здесь нет. Доброго пути.
+ */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,10 +15,47 @@ const DEFAULT_UPSTREAM = 'https://selin777ru.duckdns.org';
 const MAX_BLOB_LEN = 262_144;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const MAX_QUEUE_PER_UID = 500;
+const MAX_QUEUE_USERS = 2000;
+const MAX_MEMBERS = 5000;
+const MAX_STREAMS = 500;
+const MAX_VIEWERS_PER_STREAM = 2000;
+const MAX_TOKENS = 10_000;
 const MEDIA_TTL_MS = 24 * 3600 * 1000;
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const HEX32_RE = /^[0-9a-f]{32}$/;
 const TOKEN_RE = /^[0-9a-f]{64}$/;
+
+function capMapSize<K, V>(map: Map<K, V>, maxEntries: number) {
+  while (map.size > maxEntries) {
+    const oldest = map.keys().next();
+    if (oldest.done) break;
+    map.delete(oldest.value);
+  }
+}
+
+function sanitizeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeAvatarValue(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)) {
+    return trimmed.slice(0, 64_000);
+  }
+  const safeUrl = sanitizeHttpUrl(trimmed);
+  return safeUrl ? safeUrl.slice(0, 512) : '';
+}
 
 const FALLBACK_MEDIA_DIR = path.resolve(os.tmpdir(), 'piligrim-relay-media');
 fs.mkdirSync(FALLBACK_MEDIA_DIR, { recursive: true });
@@ -109,6 +153,7 @@ function verifyOrBindUid(req: express.Request, res: express.Response, uid: strin
   const existing = deviceTokenHashes.get(uid);
   if (!existing) {
     deviceTokenHashes.set(uid, incomingHash);
+    capMapSize(deviceTokenHashes, MAX_TOKENS);
     return true;
   }
   const a = Buffer.from(existing, 'hex');
@@ -148,7 +193,15 @@ function getUpstreamBase(): string | null {
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    return raw.replace(/\/+$/, '');
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === '169.254.169.254' ||
+      host === 'metadata.google.internal' ||
+      host === 'metadata'
+    ) {
+      return null;
+    }
+    return parsed.origin + parsed.pathname.replace(/\/+$/, '');
   } catch {
     return null;
   }
@@ -164,7 +217,7 @@ async function isUpstreamHealthy(baseUrl: string): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1600);
   try {
-    const resp = await fetch(`${baseUrl}/health`, { signal: controller.signal });
+    const resp = await fetch(`${baseUrl}/health`, { redirect: 'error', signal: controller.signal });
     const ok = resp.ok;
     upstreamStatusCache = { checkedAt: now, ok };
     return ok;
@@ -281,10 +334,12 @@ async function tryProxyJson(
       method: req.method,
       headers: forwardHeaders,
       body: init?.body,
+      redirect: 'error',
       signal: controller.signal,
     });
     const text = await resp.text();
     const contentType = resp.headers.get('content-type') || 'application/json; charset=utf-8';
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.status(resp.status).setHeader('Content-Type', contentType).send(text);
     return true;
   } catch {
@@ -353,6 +408,7 @@ export function createRelayRouter(): express.Router {
       list.splice(0, list.length - MAX_QUEUE_PER_UID);
     }
     directQueue.set(toId, list);
+    capMapSize(directQueue, MAX_QUEUE_USERS);
     res.json({ ok: true });
   });
 
@@ -452,17 +508,18 @@ export function createRelayRouter(): express.Router {
     streamsMap.set(sid, {
       id: sid,
       hostId,
-      hostName: String(d?.hostName ?? 'Пилигрим'),
-      churchName: String(d?.churchName ?? ''),
-      title: String(d?.title ?? 'Прямой эфир'),
-      topic: String(d?.topic ?? ''),
-      mode: String(d?.mode ?? 'webrtc'),
-      streamUrl: typeof d?.streamUrl === 'string' && d.streamUrl ? d.streamUrl : null,
+      hostName: String(d?.hostName ?? 'Пилигрим').slice(0, 80),
+      churchName: String(d?.churchName ?? '').slice(0, 120),
+      title: String(d?.title ?? 'Прямой эфир').slice(0, 160),
+      topic: String(d?.topic ?? '').slice(0, 200),
+      mode: String(d?.mode ?? 'webrtc').slice(0, 24),
+      streamUrl: sanitizeHttpUrl(d?.streamUrl),
       startedAt: Number(d?.startedAt ?? nowMs) || nowMs,
       updatedAt: nowMs,
       viewersCount: Math.max(1, Number(d?.viewersCount ?? 1) || 1),
       status: 'live',
     });
+    capMapSize(streamsMap, MAX_STREAMS);
     res.json({ ok: true });
   });
 
@@ -492,9 +549,13 @@ export function createRelayRouter(): express.Router {
     const action = String(d?.action ?? 'heartbeat');
     const viewers = streamViewers.get(sid) ?? new Map<string, number>();
     streamViewers.set(sid, viewers);
+    capMapSize(streamViewers, MAX_STREAMS);
     if (vid) {
       if (action === 'leave') viewers.delete(vid);
-      else viewers.set(vid, Date.now());
+      else {
+        viewers.set(vid, Date.now());
+        capMapSize(viewers, MAX_VIEWERS_PER_STREAM);
+      }
     }
     const cnt = activeStreamViewerCount(sid, 1);
     const st = streamsMap.get(sid);
@@ -536,6 +597,7 @@ export function createRelayRouter(): express.Router {
       });
       if (list.length > 200) list.splice(0, list.length - 200);
       streamChats.set(sid, list);
+      capMapSize(streamChats, MAX_STREAMS);
     }
     res.json({ ok: true });
   });
@@ -573,7 +635,7 @@ export function createRelayRouter(): express.Router {
       handle: rawHandle,
       phone_hash: phoneHash,
       name: String(d?.name ?? 'Участник').slice(0, 80),
-      avatar: String(d?.avatar ?? '').slice(0, 64_000),
+      avatar: sanitizeAvatarValue(d?.avatar),
       city: String(d?.city ?? '').slice(0, 80),
       church_id: String(d?.church_id ?? '').slice(0, 80),
       ministry: String(d?.ministry ?? 'parishioner').slice(0, 40),
@@ -581,6 +643,7 @@ export function createRelayRouter(): express.Router {
       inviter_id: String(d?.inviter_id ?? '').slice(0, 64),
       updatedAt: Date.now(),
     });
+    capMapSize(membersMap, MAX_MEMBERS);
     res.json({ ok: true, trust_status: 'ACTIVE' });
   });
 
@@ -639,12 +702,14 @@ export function createRelayRouter(): express.Router {
             method: 'POST',
             headers: mediaHeaders,
             body: new Uint8Array(bodyBuf),
+            redirect: 'error',
             signal: controller.signal,
           });
           const text = await resp.text();
+          res.setHeader('X-Content-Type-Options', 'nosniff');
           res
             .status(resp.status)
-            .setHeader('Content-Type', resp.headers.get('content-type') || 'application/json')
+            .setHeader('Content-Type', safeMimeType(resp.headers.get('content-type')) === 'application/octet-stream' ? 'application/json; charset=utf-8' : resp.headers.get('content-type') || 'application/json')
             .send(text);
           return;
         } catch {
@@ -687,18 +752,24 @@ export function createRelayRouter(): express.Router {
         if (fname) querySuffix.set('name', fname);
         const qs = querySuffix.toString() ? `?${querySuffix.toString()}` : '';
         const resp = await fetch(`${baseUrl}/media/${rawFid}${qs}`, {
+          redirect: 'error',
           signal: controller.signal,
         });
         if (resp.ok) {
           const arrBuf = await resp.arrayBuffer();
+          const finalMime = req.query.mime ? mime : safeMimeType(resp.headers.get('content-type'));
+          const disp = finalMime === 'application/octet-stream' ? 'attachment' : 'inline';
           res.status(200);
-          res.setHeader('Content-Type', mime || resp.headers.get('content-type') || 'application/octet-stream');
+          res.setHeader('Content-Type', finalMime);
           res.setHeader('Cache-Control', 'public, max-age=3600');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
           if (fname) {
             res.setHeader(
               'Content-Disposition',
-              `inline; filename*=UTF-8''${encodeURIComponent(fname)}`
+              `${disp}; filename*=UTF-8''${encodeURIComponent(fname)}`
             );
+          } else if (disp === 'attachment') {
+            res.setHeader('Content-Disposition', `attachment; filename="${rawFid}.bin"`);
           }
           res.send(Buffer.from(arrBuf));
           return;

@@ -1,0 +1,12 @@
+[Unit]
+Description=Piligrim FinOps Daily Disk & Log Cleanup
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/piligrim/ops.env
+ExecStart=/usr/bin/env bash /opt/piligrim/ops/finops/cleanup_disk.sh
+NoNewPrivileges=true
+PrivateTmp=false
+ProtectSystem=strict
+ReadWritePaths=/tmp /opt/sln3_messenger/media_tmp /var/log/journal
+TimeoutStartSec=120

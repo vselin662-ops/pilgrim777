@@ -1,0 +1,4 @@
+ИИСУС ЖИВ!
+Секретов здесь нет.
+# На VPS скопируйте ваш оригинальный файл:
+# cp /usr/local/share/icon_braille.txt /var/www/piligrim-decoy/banner.txt

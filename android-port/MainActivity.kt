@@ -24,14 +24,22 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONObject
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : Activity() {
     companion object {
@@ -67,6 +75,7 @@ class MainActivity : Activity() {
     @Volatile
     private var messengerPolling = false
     private var messengerPollThread: Thread? = null
+    private var lastAutoReprovisionMs = 0L
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -74,6 +83,20 @@ class MainActivity : Activity() {
             if (pageReady && st != lastStatus) {
                 lastStatus = st
                 pushStatus(st)
+                if (st.startsWith("FAIL:") &&
+                    (st.contains("ERR_HELLO_VERIFY") || st.contains("ERR_HANDSHAKE_TIMEOUT")) &&
+                    !st.contains("ERR_TCP_TIMEOUT")
+                ) {
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastAutoReprovisionMs > 5 * 60 * 1000L) {
+                        lastAutoReprovisionMs = nowMs
+                        provisionFreeVpnKey { ok ->
+                            if (ok && hasSavedVpnKey() && Sln1VpnService.status.startsWith("FAIL:")) {
+                                launchVpnService()
+                            }
+                        }
+                    }
+                }
             }
             handler.postDelayed(this, 350)
         }
@@ -144,11 +167,75 @@ class MainActivity : Activity() {
         return generated
     }
 
+    private fun getOrCreateKeystoreKey(alias: String): SecretKey? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        return try {
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val existing = ks.getKey(alias, null) as? SecretKey
+            if (existing != null) return existing
+            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val spec = KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            gen.init(spec)
+            gen.generateKey()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun sealTokenWithKeystore(plain: String): String? {
+        val key = getOrCreateKeystoreKey("piligrim_device_token_key") ?: return null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
+            val ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP)
+            "gcm:$ivB64:$ctB64"
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun unsealTokenWithKeystore(sealed: String): String? {
+        if (!sealed.startsWith("gcm:")) return null
+        val parts = sealed.split(':', limit = 3)
+        if (parts.size != 3) return null
+        val key = getOrCreateKeystoreKey("piligrim_device_token_key") ?: return null
+        return try {
+            val iv = Base64.decode(parts[1], Base64.NO_WRAP)
+            val ct = Base64.decode(parts[2], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun resolveOrCreateDeviceToken(): String {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_MESSENGER_TOKEN, null)?.trim().orEmpty()
-        if (saved.length == 64 && saved.all { it in '0'..'9' || it in 'a'..'f' }) {
-            return saved
+        val encKey = KEY_MESSENGER_TOKEN + "_enc"
+        val sealedSaved = prefs.getString(encKey, null)?.trim().orEmpty()
+        if (sealedSaved.isNotEmpty()) {
+            val plain = unsealTokenWithKeystore(sealedSaved)?.trim().orEmpty()
+            if (plain.length == 64 && plain.all { it in '0'..'9' || it in 'a'..'f' }) {
+                return plain
+            }
+        }
+        val legacySaved = prefs.getString(KEY_MESSENGER_TOKEN, null)?.trim().orEmpty()
+        if (legacySaved.length == 64 && legacySaved.all { it in '0'..'9' || it in 'a'..'f' }) {
+            sealTokenWithKeystore(legacySaved)?.let { sealed ->
+                prefs.edit().putString(encKey, sealed).remove(KEY_MESSENGER_TOKEN).apply()
+            }
+            return legacySaved
         }
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
@@ -157,7 +244,12 @@ class MainActivity : Activity() {
                 append(String.format("%02x", b))
             }
         }
-        prefs.edit().putString(KEY_MESSENGER_TOKEN, token).apply()
+        val sealed = sealTokenWithKeystore(token)
+        if (sealed != null) {
+            prefs.edit().putString(encKey, sealed).remove(KEY_MESSENGER_TOKEN).apply()
+        } else {
+            prefs.edit().putString(KEY_MESSENGER_TOKEN, token).apply()
+        }
         return token
     }
 
@@ -193,15 +285,23 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ensureSeededVpnKey()
+        if (!hasSavedVpnKey()) {
+            provisionFreeVpnKey { }
+        }
         val myCryptoId = resolveOrCreateMessengerId()
         val myDeviceToken = resolveOrCreateDeviceToken()
+
+        val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        WebView.setWebContentsDebuggingEnabled(isDebuggable)
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#080A0F"))
             overScrollMode = View.OVER_SCROLL_NEVER
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             settings.mediaPlaybackRequiresUserGesture = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -297,7 +397,10 @@ class MainActivity : Activity() {
                         encoding,
                         200,
                         "OK",
-                        mapOf("Access-Control-Allow-Origin" to "https://$ASSET_HOST"),
+                        mapOf(
+                            "Access-Control-Allow-Origin" to "https://$ASSET_HOST",
+                            "X-Content-Type-Options" to "nosniff"
+                        ),
                         stream
                     )
                 }
@@ -426,15 +529,49 @@ class MainActivity : Activity() {
         return true
     }
 
-    private fun ensureSeededVpnKey() {
-        try {
-            val seed = assets.open("vpn_seed.cfg").bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
-            if (seed.isNotEmpty() && seed.contains(':')) {
-                saveVpnInviteCode(seed)
+    @Volatile
+    private var isProvisioningVpn = false
+
+    private fun provisionFreeVpnKey(onComplete: (Boolean) -> Unit) {
+        if (isProvisioningVpn) return
+        isProvisioningVpn = true
+        Thread {
+            var ok = false
+            var conn: HttpURLConnection? = null
+            try {
+                val uid = resolveOrCreateMessengerId()
+                val token = resolveOrCreateDeviceToken()
+                val url = URL("$RELAY_BASE_URL/vpn/free-provision")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    doOutput = true
+                    instanceFollowRedirects = false
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val body = JSONObject().put("uid", uid).toString().toByteArray(Charsets.UTF_8)
+                conn.outputStream.use { it.write(body) }
+                if (conn.responseCode in 200..299) {
+                    val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val json = JSONObject(raw)
+                    val invite = json.optString("inviteCode", "").trim()
+                    if (json.optBoolean("ok", false) && invite.contains('|') && invite.contains(':')) {
+                        ok = saveVpnInviteCode(invite)
+                    }
+                }
+            } catch (_: Throwable) {
+                ok = false
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+                isProvisioningVpn = false
             }
-        } catch (_: Throwable) {
-            // Optional VPS-generated seed asset not bundled
-        }
+            handler.post { onComplete(ok) }
+        }.start()
     }
 
     private fun hasSavedVpnKey(): Boolean {
@@ -445,21 +582,28 @@ class MainActivity : Activity() {
         return (srv.isNotEmpty() && cred2.contains(':')) || cred3.contains(':')
     }
 
-    private fun startVpn() {
-        if (!hasSavedVpnKey()) {
-            ensureSeededVpnKey()
-        }
-        val cur = Sln1VpnService.status
-        if (!hasSavedVpnKey() || cur == "NO_KEY") {
-            pushStatus("NO_KEY")
-            return
-        }
+    private fun launchVpnService() {
         val prep = VpnService.prepare(this)
         if (prep != null) {
             startActivityForResult(prep, REQ_VPN_PREP)
         } else {
             startForegroundService(Intent(this, Sln1VpnService::class.java))
         }
+    }
+
+    private fun startVpn() {
+        if (!hasSavedVpnKey() || Sln1VpnService.status == "NO_KEY") {
+            pushStatus("CONNECTING")
+            provisionFreeVpnKey { ok ->
+                if (ok && hasSavedVpnKey()) {
+                    launchVpnService()
+                } else {
+                    pushStatus("ERROR")
+                }
+            }
+            return
+        }
+        launchVpnService()
     }
 
     private fun stopVpn() {
@@ -578,7 +722,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun promptVpnKey() {
-            ensureSeededVpnKey()
+            if (!hasSavedVpnKey()) {
+                provisionFreeVpnKey { }
+            }
         }
     }
 

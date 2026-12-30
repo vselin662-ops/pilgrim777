@@ -1,11 +1,58 @@
+# ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+# ⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠀⠀⠀⠀⠀⠀
+# ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+#            ИИСУС ЖИВ!
+#  Секретов здесь нет. Доброго пути.
 import hashlib
 import hmac
 import os
 import re
+import secrets
+import signal
+import threading
 import time
 import uuid
 import sqlite3
+from urllib.parse import urlparse
 from aiohttp import web
+
+try:
+    from security_banner import (
+        DECOY_BRAILLE_BANNER,
+        DECOY_HTML_PAGE,
+        append_security_log,
+        classify_probe_path,
+        sanitize_for_log,
+        send_canary_alert,
+    )
+except ImportError:
+    DECOY_BRAILLE_BANNER = "ИИСУС ЖИВ!"
+    DECOY_HTML_PAGE = (
+        "<!DOCTYPE html><html lang='ru'><body style='background:#000;color:#e7cfa2;"
+        "display:flex;align-items:center;justify-content:center;min-height:100vh;"
+        "font-family:monospace'><h1>Иисус жив!</h1></body></html>"
+    )
+
+    def sanitize_for_log(value: str, max_len: int = 120) -> str:
+        return re.sub(r"[\r\n\t\x00-\x1f\x7f]+", " ", str(value or "")).strip()[:max_len]
+
+    def classify_probe_path(raw_path: str) -> str:
+        low = (raw_path or "").lower()
+        if low in ("/admin/export-keys", "/internal/secrets", "/api/v1/admin/tokens", "/vpn/master.key"):
+            return "canary"
+        if low in ("/.env", "/.git/config", "/wp-login.php", "/wp-config.php", "/id_rsa") or low.startswith(
+            ("/.env.", "/.git/", "/wp-admin", "/phpmyadmin", "/.ssh/")
+        ):
+            return "decoy"
+        return "none"
+
+    def append_security_log(_line: str) -> None:
+        pass
+
+    def send_canary_alert(*_args, **_kwargs) -> None:
+        pass
+
+DECOY_HIT_TRACKER = {}
 
 DB = "/opt/sln3_messenger/relay.db"
 MEDIA = "/opt/sln3_messenger/media_tmp"
@@ -90,6 +137,13 @@ CREATE TABLE IF NOT EXISTS device_tokens (
     token_hash TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS free_vpn_peers (
+    uid TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    client_id INTEGER UNIQUE NOT NULL,
+    key_hex TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
 """)
 for col_sql in (
     "ALTER TABLE users ADD COLUMN handle TEXT DEFAULT ''",
@@ -103,6 +157,31 @@ conn.commit()
 
 # In-memory active viewer heartbeats: {stream_id: {viewer_id: last_seen_sec}}
 STREAM_VIEWERS = {}
+MAX_STREAMS_TRACKED = 500
+MAX_VIEWERS_PER_STREAM = 2000
+
+
+def sanitize_http_url(raw: str) -> str:
+    cleaned = str(raw or "").strip()
+    if not cleaned or len(cleaned) > 512:
+        return ""
+    try:
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return ""
+        return cleaned
+    except Exception:
+        return ""
+
+
+def sanitize_avatar_value(raw: str) -> str:
+    cleaned = str(raw or "").strip()
+    if not cleaned:
+        return ""
+    low = cleaned.lower()
+    if low.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/jpg;base64,", "data:image/webp;base64,", "data:image/gif;base64,")):
+        return cleaned[:512]
+    return sanitize_http_url(cleaned)
 
 
 def active_viewer_count(stream_id: str, fallback: int = 1) -> int:
@@ -173,18 +252,60 @@ def check_rate_limit(req, bucket: str, max_hits: int, window_sec: int = 60) -> b
     hits.append(now)
     RATE_BUCKETS[key] = hits
     if len(RATE_BUCKETS) > 5000:
-        RATE_BUCKETS.clear()
+        stale_keys = [k for k, ts_list in RATE_BUCKETS.items() if not ts_list or (now - ts_list[-1] >= window_sec)]
+        for k in stale_keys:
+            RATE_BUCKETS.pop(k, None)
+        if len(RATE_BUCKETS) > 5000:
+            for k in list(RATE_BUCKETS.keys())[:1000]:
+                RATE_BUCKETS.pop(k, None)
     return True
 
 
 @web.middleware
 async def cors_middleware(request, handler):
+    def make_decoy(kind: str = "decoy"):
+        ip = sanitize_for_log(request.headers.get("X-Real-IP") or request.remote or "unknown", 64) or "unknown"
+        safe_path = sanitize_for_log(request.path or "/", 120) or "/"
+        safe_method = sanitize_for_log(request.method or "GET", 10) or "GET"
+        safe_ua = sanitize_for_log(request.headers.get("User-Agent", ""), 120)
+        now = time.time()
+        prev = DECOY_HIT_TRACKER.get(ip)
+        count = prev[0] + 1 if prev and (now - prev[1] < 60.0) else 1
+        DECOY_HIT_TRACKER[ip] = (count, now)
+        if len(DECOY_HIT_TRACKER) > 4000:
+            oldest_ip = next(iter(DECOY_HIT_TRACKER), None)
+            if oldest_ip is not None:
+                DECOY_HIT_TRACKER.pop(oldest_ip, None)
+        tag = "CANARY" if kind == "canary" else "DECOY"
+        if kind == "canary" or count in (1, 5) or count % 25 == 0:
+            ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+            log_line = f"{ts} [{tag}] blocked probe from={ip} method={safe_method} path={safe_path} count={count}"
+            print(log_line, flush=True)
+            append_security_log(log_line)
+        if kind == "canary" or count == 10:
+            send_canary_alert(kind, ip, safe_method, safe_path, safe_ua, "piligrim-relay", count)
+        wants_html = "text/html" in request.headers.get("Accept", "")
+        if wants_html:
+            dresp = web.Response(text=DECOY_HTML_PAGE, status=404, content_type="text/html", charset="utf-8")
+        else:
+            dresp = web.Response(text=f"{DECOY_BRAILLE_BANNER}\n\nИисус жив!\n", status=404, content_type="text/plain", charset="utf-8")
+        dresp.headers["Cache-Control"] = "no-store"
+        dresp.headers["X-Content-Type-Options"] = "nosniff"
+        dresp.headers["X-Piligrim-Note"] = "Iisus Zhiv!"
+        return dresp
+
+    probe_kind = classify_probe_path(request.path)
+    if probe_kind != "none":
+        return make_decoy(probe_kind)
     origin = request.headers.get("Origin", "").strip()
     allowed = is_origin_allowed(origin)
     if request.method == "OPTIONS":
         resp = web.Response(status=204 if allowed or not origin else 403)
     else:
-        resp = await handler(request)
+        try:
+            resp = await handler(request)
+        except web.HTTPNotFound:
+            return make_decoy("decoy")
     if allowed:
         resp.headers["Access-Control-Allow-Origin"] = origin
         resp.headers["Vary"] = "Origin"
@@ -192,6 +313,8 @@ async def cors_middleware(request, handler):
     resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    resp.headers["X-Piligrim-Note"] = "Iisus Zhiv!"
     return resp
 
 
@@ -391,6 +514,8 @@ async def get_general(req):
 
 
 async def upsert_stream(req):
+    if not check_rate_limit(req, "streams", 60, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
@@ -412,6 +537,7 @@ async def upsert_stream(req):
         STREAM_VIEWERS.pop(sid, None)
         return web.json_response({"ok": True, "status": "ended"})
 
+    safe_url = sanitize_http_url(d.get("streamUrl", ""))
     conn.execute(
         """INSERT OR REPLACE INTO live_streams
         (stream_id, host_id, host_name, church_name, title, topic, mode, stream_url, started_at, updated_at, viewers_count, status)
@@ -424,7 +550,7 @@ async def upsert_stream(req):
             str(d.get("title", "Прямой эфир"))[:160],
             str(d.get("topic", ""))[:200],
             str(d.get("mode", "webrtc"))[:24],
-            str(d.get("streamUrl", "") or "")[:512],
+            safe_url,
             int(d.get("startedAt", now_ms)),
             now_ms,
             max(1, int(d.get("viewersCount", 1))),
@@ -463,17 +589,27 @@ async def list_streams(req):
 
 
 async def stream_viewer_action(req):
+    if not check_rate_limit(req, "stream_viewer", 120, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     sid = req.match_info["sid"][:64]
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
     vid = str(d.get("viewerId", "")).strip()[:64]
     action = str(d.get("action", "heartbeat"))
+    if sid not in STREAM_VIEWERS and len(STREAM_VIEWERS) >= MAX_STREAMS_TRACKED:
+        oldest_sid = next(iter(STREAM_VIEWERS), None)
+        if oldest_sid is not None:
+            STREAM_VIEWERS.pop(oldest_sid, None)
     viewers = STREAM_VIEWERS.setdefault(sid, {})
     if vid:
         if action == "leave":
             viewers.pop(vid, None)
         else:
+            if vid not in viewers and len(viewers) >= MAX_VIEWERS_PER_STREAM:
+                oldest_vid = next(iter(viewers), None)
+                if oldest_vid is not None:
+                    viewers.pop(oldest_vid, None)
             viewers[vid] = time.time()
     cnt = active_viewer_count(sid, 1)
     conn.execute("UPDATE live_streams SET viewers_count=? WHERE stream_id=?", (cnt, sid))
@@ -551,6 +687,8 @@ async def get_stream_chat(req):
 
 
 async def upsert_profile(req):
+    if not check_rate_limit(req, "profile", 30, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
@@ -563,6 +701,7 @@ async def upsert_profile(req):
     raw_handle = str(d.get("handle", "")).strip().lstrip("@").lower()[:32]
     raw_hash = str(d.get("phone_hash", "") or d.get("phoneHash", "")).strip().lower()
     phone_hash = raw_hash if HEX64_RE.fullmatch(raw_hash) else ""
+    safe_avatar = sanitize_avatar_value(d.get("avatar", ""))
     conn.execute(
         "INSERT OR REPLACE INTO users(uid, handle, phone_hash, name, avatar, city, church_id, ministry, trust_status, inviter_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (
@@ -570,7 +709,7 @@ async def upsert_profile(req):
             raw_handle,
             phone_hash,
             str(d.get("name", "Участник"))[:80],
-            str(d.get("avatar", ""))[:512],
+            safe_avatar,
             str(d.get("city", ""))[:80],
             str(d.get("church_id", ""))[:80],
             str(d.get("ministry", "parishioner"))[:40],
@@ -606,6 +745,8 @@ async def list_members(req):
 
 
 async def match_contacts(req):
+    if not check_rate_limit(req, "contacts_match", 20, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
@@ -754,6 +895,8 @@ SUPPORT_FAQ = [
 
 
 async def support_chat(req):
+    if not check_rate_limit(req, "support_chat", 30, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
     d = await read_json_object(req)
     if d is None:
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
@@ -777,9 +920,143 @@ async def support_chat(req):
     return web.json_response({"ok": True, "reply": fallback})
 
 
+VPN_PROVISION_LOCK = threading.Lock()
+SLN3_PEERS_FILE = os.environ.get("SLN3_PEERS_FILE", "/etc/sln3/peers.conf").strip() or "/etc/sln3/peers.conf"
+SLN3_PUBLIC_HOST = os.environ.get("SLN3_PUBLIC_HOST", "37.18.102.64").strip() or "37.18.102.64"
+SLN3_FREE_ID_BASE = max(100, int(os.environ.get("SLN3_FREE_ID_BASE", "100") or "100"))
+SLN3_MAX_FREE_PEERS = max(1, min(250, int(os.environ.get("SLN3_MAX_FREE_PEERS", "250") or "250")))
+SLN3_PID_FILE = os.environ.get("SLN3_PID_FILE", "").strip()
+
+
+def _upsert_sln3_peer_file(client_id: int, key_hex: str) -> None:
+    peers_dir = os.path.dirname(SLN3_PEERS_FILE) or "."
+    os.makedirs(peers_dir, exist_ok=True)
+    lines = []
+    if os.path.isfile(SLN3_PEERS_FILE):
+        with open(SLN3_PEERS_FILE, "r", encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    prefix = f"{client_id}:"
+    updated = False
+    new_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith(prefix):
+            new_lines.append(f"{client_id}:{key_hex}")
+            updated = True
+        else:
+            new_lines.append(line)
+    if not updated:
+        new_lines.append(f"{client_id}:{key_hex}")
+    tmp_path = f"{SLN3_PEERS_FILE}.tmp.{os.getpid()}"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(new_lines) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.chmod(tmp_path, 0o600)
+    os.replace(tmp_path, SLN3_PEERS_FILE)
+    if SLN3_PID_FILE and os.path.isfile(SLN3_PID_FILE):
+        try:
+            pid = int(open(SLN3_PID_FILE, encoding="utf-8").read().strip())
+            if pid > 1:
+                os.kill(pid, signal.SIGHUP)
+        except Exception:
+            pass
+
+
+def _read_used_peer_ids() -> set:
+    used = set()
+    for row in conn.execute("SELECT client_id FROM free_vpn_peers").fetchall():
+        used.add(int(row[0]))
+    if os.path.isfile(SLN3_PEERS_FILE):
+        try:
+            with open(SLN3_PEERS_FILE, "r", encoding="utf-8") as fh:
+                for line in fh:
+                    stripped = line.strip()
+                    if not stripped or stripped.startswith("#") or ":" not in stripped:
+                        continue
+                    cid_str = stripped.split(":", 1)[0].strip()
+                    if cid_str.isdigit():
+                        used.add(int(cid_str))
+        except OSError:
+            pass
+    return used
+
+
+async def vpn_free_status(req):
+    row = conn.execute("SELECT COUNT(*) FROM free_vpn_peers").fetchone()
+    used_free = int(row[0]) if row else 0
+    return web.json_response({
+        "ok": True,
+        "freeMode": True,
+        "maxPeers": SLN3_MAX_FREE_PEERS,
+        "usedPeers": used_free,
+        "availableSlots": max(0, SLN3_MAX_FREE_PEERS - used_free),
+    })
+
+
+async def vpn_free_provision(req):
+    # Protect VPS against abuse: max 5 enrollments per hour per IP
+    if not check_rate_limit(req, "vpn_free_provision", 5, 3600):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    uid = str(d.get("uid", "")).strip()[:64]
+    if not uid or not re.fullmatch(r"[A-Za-z0-9_-]{6,64}", uid):
+        return web.json_response({"ok": False, "error": "invalid_uid"}, status=400)
+    ok, err = verify_or_bind_uid(req, uid)
+    if not ok:
+        return err
+    token_hash = hash_device_token(extract_bearer_token(req))
+
+    with VPN_PROVISION_LOCK:
+        existing = conn.execute(
+            "SELECT token_hash, client_id, key_hex FROM free_vpn_peers WHERE uid=?",
+            (uid,),
+        ).fetchone()
+        if existing is not None:
+            if not hmac.compare_digest(existing[0], token_hash):
+                return web.json_response({"ok": False, "error": "forbidden"}, status=403)
+            cid, key_hex = int(existing[1]), str(existing[2])
+        else:
+            count_row = conn.execute("SELECT COUNT(*) FROM free_vpn_peers").fetchone()
+            if count_row and int(count_row[0]) >= SLN3_MAX_FREE_PEERS:
+                return web.json_response({"ok": False, "error": "pool_full"}, status=503)
+            used_ids = _read_used_peer_ids()
+            cid = 0
+            for candidate in range(SLN3_FREE_ID_BASE, SLN3_FREE_ID_BASE + SLN3_MAX_FREE_PEERS + 50):
+                if candidate not in used_ids:
+                    cid = candidate
+                    break
+            if cid == 0:
+                return web.json_response({"ok": False, "error": "pool_full"}, status=503)
+            key_hex = secrets.token_hex(32)
+            try:
+                _upsert_sln3_peer_file(cid, key_hex)
+            except OSError as exc:
+                print(f"[VPN_PROVISION] cannot write {SLN3_PEERS_FILE}: {exc}", flush=True)
+                return web.json_response({"ok": False, "error": "provision_unavailable"}, status=503)
+            conn.execute(
+                "INSERT INTO free_vpn_peers(uid, token_hash, client_id, key_hex, created_at) VALUES (?, ?, ?, ?, ?)",
+                (uid, token_hash, cid, key_hex, int(time.time())),
+            )
+            conn.commit()
+
+    cred = f"{cid}:{key_hex}"
+    return web.json_response({
+        "ok": True,
+        "endpoint": SLN3_PUBLIC_HOST,
+        "clientId": cid,
+        "credential": cred,
+        "inviteCode": f"{SLN3_PUBLIC_HOST}|{cred}",
+    })
+
+
 app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares=[cors_middleware])
 app.router.add_get("/", index_page)
 app.router.add_get("/health", health)
+app.router.add_get("/vpn/free-status", vpn_free_status)
+app.router.add_post("/vpn/free-provision", vpn_free_provision)
 app.router.add_get("/ice", ice_config)
 app.router.add_post("/auth/register", register_device)
 app.router.add_post("/send", send_msg)

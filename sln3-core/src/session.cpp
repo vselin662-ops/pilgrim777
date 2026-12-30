@@ -16,6 +16,12 @@ uint32_t read_be32(const uint8_t* p) noexcept {
          (uint32_t(p[2]) << 8) | uint32_t(p[3]);
 }
 
+void zeroize_session_keys(wire::SessionKeys& keys) noexcept {
+  crypto::secure_zero(keys.c2s_key.data(), keys.c2s_key.size());
+  crypto::secure_zero(keys.s2c_key.data(), keys.s2c_key.size());
+  crypto::secure_zero(keys.mask_key.data(), keys.mask_key.size());
+}
+
 }  // namespace
 
 SessionRouter::SessionRouter(ServerConfig cfg) : cfg_(std::move(cfg)) {}
@@ -105,6 +111,7 @@ SessionRouter::InboundResult SessionRouter::handle_inbound(std::span<const uint8
           {}, cfg_.pad_min, cfg_.pad_max);
     } else if (pkt.type == wire::PacketType::Disconnect) {
       vip_to_session_.erase(sess.virtual_ip_be);
+      zeroize_session_keys(sess.keys);
       sessions_by_id_.erase(sid);
     }
     return res;
@@ -125,6 +132,23 @@ SessionRouter::InboundResult SessionRouter::handle_inbound(std::span<const uint8
     }
 
     res.is_valid_protocol = true;
+
+    if (sessions_by_id_.size() >= cfg_.max_sessions) {
+      // Reclaim expired entries first before refusing a new session
+      for (auto it = sessions_by_id_.begin(); it != sessions_by_id_.end();) {
+        if (now_epoch_sec > it->second.last_seen_epoch &&
+            (now_epoch_sec - it->second.last_seen_epoch) > cfg_.session_timeout_sec) {
+          vip_to_session_.erase(it->second.virtual_ip_be);
+          zeroize_session_keys(it->second.keys);
+          it = sessions_by_id_.erase(it);
+        } else {
+          ++it;
+        }
+      }
+      if (sessions_by_id_.size() >= cfg_.max_sessions) {
+        return res;
+      }
+    }
 
     crypto::Bytes32 srv_priv{};
     std::array<uint8_t, 16> srv_rand{};
@@ -212,6 +236,7 @@ void SessionRouter::prune_expired(uint64_t now_epoch_sec) {
     if (now_epoch_sec > it->second.last_seen_epoch &&
         (now_epoch_sec - it->second.last_seen_epoch) > cfg_.session_timeout_sec) {
       vip_to_session_.erase(it->second.virtual_ip_be);
+      zeroize_session_keys(it->second.keys);
       it = sessions_by_id_.erase(it);
     } else {
       ++it;

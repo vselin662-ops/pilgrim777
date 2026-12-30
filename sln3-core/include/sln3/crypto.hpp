@@ -23,8 +23,12 @@ void secure_zero(void* ptr, std::size_t len) noexcept;
 // Constant-time byte comparison
 bool ct_equal(std::span<const uint8_t> a, std::span<const uint8_t> b) noexcept;
 
-// OS CSPRNG (/dev/urandom / getrandom)
+// OS CSPRNG (/dev/urandom / getrandom) - use for keys, handshakes, and nonces
 bool random_bytes(std::span<uint8_t> out) noexcept;
+
+// Thread-local ChaCha20 CSPRNG seeded from OS RNG (reseeded every 1 MiB).
+// Zero per-packet syscalls; use ONLY for non-key padding and outer random tail bytes.
+void fast_random_bytes(std::span<uint8_t> out) noexcept;
 
 // SHA-256 (FIPS 180-4)
 Bytes32 sha256(std::span<const uint8_t> data) noexcept;
@@ -46,6 +50,12 @@ bool x25519_shared(Bytes32& out_shared,
                    const Bytes32& peer_public) noexcept;
 
 // ChaCha20-Poly1305 AEAD (RFC 8439)
+void aead_encrypt_into(uint8_t* out_ct_and_tag,
+                       const Bytes32& key,
+                       const Nonce12& nonce,
+                       std::span<const uint8_t> aad,
+                       std::span<const uint8_t> plaintext) noexcept;
+
 std::vector<uint8_t> aead_encrypt(const Bytes32& key,
                                   const Nonce12& nonce,
                                   std::span<const uint8_t> aad,

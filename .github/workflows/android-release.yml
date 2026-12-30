@@ -40,6 +40,9 @@ jobs:
       - name: Install web dependencies
         run: bun install --frozen-lockfile
 
+      - name: Dependency security audit
+        run: bun audit --audit-level=high
+
       - name: TypeScript typecheck
         run: npm run lint
 
@@ -48,19 +51,25 @@ jobs:
 
       - name: Verify shell & Python scripts syntax
         run: |
-          for f in android-port/*.sh sln3-core/deploy/*.sh; do
+          for f in android-port/*.sh sln3-core/deploy/*.sh ops/gitops/*.sh ops/chatops/*.sh ops/finops/*.sh; do
             [ -f "$f" ] && bash -n "$f"
           done
-          for f in android-port/*.py; do
+          for f in android-port/*.py ops/chatops/*.py gpu-worker/*.py; do
             [ -f "$f" ] && python3 -B -m py_compile "$f"
           done
 
       - name: Verify no secrets or internal reports tracked in git
         run: |
-          FOUND="$(git ls-files | grep -E '^(ai-docs/|PILIGRIM_REPORT\.md|public/assets/aistudio/)|\.jks$|\.keystore$|keystore\.properties$|^\.env($|\.)' | grep -vE '^\.env\.example$' || true)"
+          FOUND="$(git ls-files | grep -E '^(ai-docs/|PILIGRIM_REPORT\.md|public/assets/aistudio/)|\.(jks|keystore|key|pem|p12|pfx|tfstate|tfvars)$|keystore\.properties$|vpn_seed\.cfg$|^\.env($|\.)' | grep -vE '^\.env\.example$|\.tfvars\.example$' || true)"
           if [ -n "$FOUND" ]; then
-            echo "ERROR: Forbidden secret/keystore/internal files tracked in git:"
+            echo "ERROR: Forbidden secret/keystore/state files tracked in git:"
             echo "$FOUND"
+            exit 1
+          fi
+          SECRET_HITS="$(git grep -nIE 'AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z]{20,}|BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.github/workflows/android-release.yml' || true)"
+          if [ -n "$SECRET_HITS" ]; then
+            echo "ERROR: Potential hardcoded secret pattern detected:"
+            echo "$SECRET_HITS" | cut -d: -f1-2
             exit 1
           fi
 

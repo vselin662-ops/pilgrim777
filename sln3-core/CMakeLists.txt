@@ -22,7 +22,7 @@ set_target_properties(sln3_proto PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
   target_compile_options(sln3_proto PRIVATE /W4 /permissive-)
 else()
-  target_compile_options(sln3_proto PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(sln3_proto PRIVATE -Wall -Wextra -Wpedantic $<$<NOT:$<CONFIG:Debug>>:-O3>)
 endif()
 
 find_package(Threads REQUIRED)

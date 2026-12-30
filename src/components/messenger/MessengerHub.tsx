@@ -2299,7 +2299,7 @@ export function MessengerHub({
                                           href={resolvedMediaUrl}
                                           download={msg.media.fileName}
                                           target="_blank"
-                                          rel="noreferrer"
+                                          rel="noopener noreferrer"
                                           className="inline-flex items-center gap-1 text-[11px] text-[#C8B99B] hover:text-[#E7CFA2]"
                                         >
                                           <Download className="w-3 h-3" />
@@ -2347,7 +2347,7 @@ export function MessengerHub({
                                           href={resolvedMediaUrl}
                                           download={msg.media.fileName}
                                           target="_blank"
-                                          rel="noreferrer"
+                                          rel="noopener noreferrer"
                                           aria-label={`Скачать ${msg.media.fileName}`}
                                           className="p-1.5 rounded-lg bg-[#D6B87C]/15 text-[#E7CFA2] shrink-0"
                                         >

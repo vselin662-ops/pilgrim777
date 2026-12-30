@@ -52,10 +52,19 @@ bool send_all(int fd, const uint8_t* data, std::size_t len) {
   return true;
 }
 
+void tune_socket_buffers(int fd, int buf_bytes = 4 * 1024 * 1024) {
+  ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buf_bytes, sizeof(buf_bytes));
+  ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &buf_bytes, sizeof(buf_bytes));
+}
+
 bool send_split_frame(int fd, const std::vector<uint8_t>& pkt) {
   if (pkt.size() > 16384) return false;
-  uint8_t hdr[2] = {uint8_t((pkt.size() >> 8) & 0xffu), uint8_t(pkt.size() & 0xffu)};
-  return send_all(fd, hdr, 2) && send_all(fd, pkt.data(), pkt.size());
+  thread_local std::vector<uint8_t> frame;
+  frame.resize(2 + pkt.size());
+  frame[0] = uint8_t((pkt.size() >> 8) & 0xffu);
+  frame[1] = uint8_t(pkt.size() & 0xffu);
+  std::memcpy(frame.data() + 2, pkt.data(), pkt.size());
+  return send_all(fd, frame.data(), frame.size());
 }
 
 bool recv_exact_poll(int fd, uint8_t* dst, std::size_t len, int timeout_ms) {
@@ -87,22 +96,31 @@ void tunnel_loop_udp(int sock_fd, int tun_fd, sockaddr_in srv_sa) {
     if (pr <= 0) continue;
 
     if (pfds[1].revents & POLLIN) {
-      const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
-      if (n > 0 && g_session && g_session->is_established()) {
-        const auto pkt = g_session->seal_outbound_ip(
-            std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)));
-        (void)::sendto(sock_fd, pkt.data(), pkt.size(), 0,
-                       reinterpret_cast<const sockaddr*>(&srv_sa), sizeof(srv_sa));
+      struct pollfd tp{tun_fd, POLLIN, 0};
+      for (int batch = 0; batch < 16; ++batch) {
+        if (batch > 0 && ::poll(&tp, 1, 0) <= 0) break;
+        const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
+        if (n <= 0) break;
+        if (g_session && g_session->is_established()) {
+          const auto pkt = g_session->seal_outbound_ip(
+              std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)));
+          (void)::sendto(sock_fd, pkt.data(), pkt.size(), 0,
+                         reinterpret_cast<const sockaddr*>(&srv_sa), sizeof(srv_sa));
+        }
       }
     }
 
     if (pfds[0].revents & POLLIN) {
-      const ssize_t n = ::recvfrom(sock_fd, buf.data(), buf.size(), 0, nullptr, nullptr);
-      if (n > 0 && g_session) {
-        sln3::wire::DecodedPacket decoded;
-        if (g_session->open_inbound(std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)), decoded)) {
-          if (decoded.type == sln3::wire::PacketType::TunnelData && !decoded.payload.empty()) {
-            (void)::write(tun_fd, decoded.payload.data(), decoded.payload.size());
+      for (int batch = 0; batch < 32; ++batch) {
+        const ssize_t n = ::recvfrom(sock_fd, buf.data(), buf.size(),
+                                     batch == 0 ? 0 : MSG_DONTWAIT, nullptr, nullptr);
+        if (n <= 0) break;
+        if (g_session) {
+          sln3::wire::DecodedPacket decoded;
+          if (g_session->open_inbound(std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)), decoded)) {
+            if (decoded.type == sln3::wire::PacketType::TunnelData && !decoded.payload.empty()) {
+              (void)::write(tun_fd, decoded.payload.data(), decoded.payload.size());
+            }
           }
         }
       }
@@ -132,28 +150,53 @@ void tunnel_loop_split_tcp(int sock_fd, int tun_fd) {
     if (pr <= 0) continue;
 
     if (pfds[1].revents & POLLIN) {
-      const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
-      if (n > 0 && g_session && g_session->is_established()) {
-        const auto pkt = g_session->seal_outbound_ip(
-            std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)));
-        if (!send_split_frame(sock_fd, pkt)) break;
-      }
-    }
-
-    if (pfds[0].revents & POLLIN) {
-      uint8_t hdr[2]{};
-      if (!recv_exact_poll(sock_fd, hdr, 2, 3000)) break;
-      const uint16_t sz = (uint16_t(hdr[0]) << 8) | uint16_t(hdr[1]);
-      if (sz == 0 || sz > buf.size()) break;
-      if (!recv_exact_poll(sock_fd, buf.data(), sz, 3000)) break;
-      if (g_session) {
-        sln3::wire::DecodedPacket decoded;
-        if (g_session->open_inbound(std::span<const uint8_t>(buf.data(), sz), decoded)) {
-          if (decoded.type == sln3::wire::PacketType::TunnelData && !decoded.payload.empty()) {
-            (void)::write(tun_fd, decoded.payload.data(), decoded.payload.size());
+      bool send_ok = true;
+      struct pollfd tp{tun_fd, POLLIN, 0};
+      for (int batch = 0; batch < 16; ++batch) {
+        if (batch > 0 && ::poll(&tp, 1, 0) <= 0) break;
+        const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
+        if (n <= 0) break;
+        if (g_session && g_session->is_established()) {
+          const auto pkt = g_session->seal_outbound_ip(
+              std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)));
+          if (!send_split_frame(sock_fd, pkt)) {
+            send_ok = false;
+            break;
           }
         }
       }
+      if (!send_ok) break;
+    }
+
+    if (pfds[0].revents & POLLIN) {
+      bool recv_ok = true;
+      struct pollfd sp{sock_fd, POLLIN, 0};
+      for (int batch = 0; batch < 32; ++batch) {
+        if (batch > 0 && ::poll(&sp, 1, 0) <= 0) break;
+        uint8_t hdr[2]{};
+        if (!recv_exact_poll(sock_fd, hdr, 2, 3000)) {
+          recv_ok = false;
+          break;
+        }
+        const uint16_t sz = (uint16_t(hdr[0]) << 8) | uint16_t(hdr[1]);
+        if (sz == 0 || sz > buf.size()) {
+          recv_ok = false;
+          break;
+        }
+        if (!recv_exact_poll(sock_fd, buf.data(), sz, 3000)) {
+          recv_ok = false;
+          break;
+        }
+        if (g_session) {
+          sln3::wire::DecodedPacket decoded;
+          if (g_session->open_inbound(std::span<const uint8_t>(buf.data(), sz), decoded)) {
+            if (decoded.type == sln3::wire::PacketType::TunnelData && !decoded.payload.empty()) {
+              (void)::write(tun_fd, decoded.payload.data(), decoded.payload.size());
+            }
+          }
+        }
+      }
+      if (!recv_ok) break;
     }
   }
 }
@@ -170,6 +213,7 @@ Java_com_piligrim_vpn_Sln3Core_nativeAllocSocket(JNIEnv*, jobject, jint mode_cod
   const int sock_type = (mode_code == 2) ? SOCK_STREAM : SOCK_DGRAM;
   const int fd = ::socket(AF_INET, sock_type, 0);
   if (fd >= 0) {
+    tune_socket_buffers(fd);
     if (mode_code == 2) {
       int one = 1;
       ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
@@ -238,7 +282,7 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
     }
     if (rc < 0) {
       struct pollfd pfd{sfd, POLLOUT, 0};
-      if (::poll(&pfd, 1, 2500) <= 0) {
+      if (::poll(&pfd, 1, 5000) <= 0) {
         return env->NewStringUTF("ERR_TCP_TIMEOUT");
       }
       int so_err = 0;
@@ -253,13 +297,13 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
       return env->NewStringUTF("ERR_TCP_SEND");
     }
     uint8_t hdr[2]{};
-    if (!recv_exact_poll(sfd, hdr, 2, 3500)) {
+    if (!recv_exact_poll(sfd, hdr, 2, 5000)) {
       return env->NewStringUTF("ERR_TCP_RESP_TIMEOUT");
     }
     const uint16_t sz = (uint16_t(hdr[0]) << 8) | uint16_t(hdr[1]);
     if (sz == 0 || sz > 4096) return env->NewStringUTF("ERR_TCP_FRAME");
     std::vector<uint8_t> rbuf(sz);
-    if (!recv_exact_poll(sfd, rbuf.data(), sz, 3500)) {
+    if (!recv_exact_poll(sfd, rbuf.data(), sz, 5000)) {
       return env->NewStringUTF("ERR_TCP_BODY");
     }
     if (g_session->process_server_hello(rbuf, now_epoch())) {
@@ -275,7 +319,7 @@ Java_com_piligrim_vpn_Sln3Core_nativeConnect(JNIEnv* env,
                                   reinterpret_cast<const sockaddr*>(&sa), sizeof(sa));
     if (sent < 0) last_send_err = errno;
     struct pollfd pfd{sfd, POLLIN, 0};
-    if (::poll(&pfd, 1, 1500) > 0) {
+    if (::poll(&pfd, 1, 2000) > 0) {
       const ssize_t n = ::recvfrom(sfd, rbuf.data(), rbuf.size(), 0, nullptr, nullptr);
       if (n > 0 && g_session->process_server_hello(
                        std::span<const uint8_t>(rbuf.data(), static_cast<std::size_t>(n)), now_epoch())) {

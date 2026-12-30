@@ -14,6 +14,7 @@
 #include <sstream>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 #include <unordered_map>
@@ -23,12 +24,70 @@
 #include <linux/if_tun.h>
 #endif
 
+#include <atomic>
+#include <mutex>
+
 namespace {
 
 volatile std::sig_atomic_t g_stop = 0;
+volatile std::sig_atomic_t g_reload_peers = 0;
+std::atomic<int> g_active_tcp_clients{0};
+constexpr int kMaxTcpClients = 128;
+constexpr std::size_t kMaxBridgeTags = 4096;
+
+struct TcpPeerRegistry {
+  std::mutex mu;
+  std::unordered_map<std::string, int> peer_to_fd;
+
+  void set(const std::string& key, int fd) {
+    std::lock_guard<std::mutex> lk(mu);
+    peer_to_fd[key] = fd;
+  }
+
+  void remove_if_match(const std::string& key, int fd) {
+    std::lock_guard<std::mutex> lk(mu);
+    auto it = peer_to_fd.find(key);
+    if (it != peer_to_fd.end() && it->second == fd) {
+      peer_to_fd.erase(it);
+    }
+  }
+
+  bool send_frame(const std::string& key, const std::vector<uint8_t>& datagram) {
+    std::lock_guard<std::mutex> lk(mu);
+    auto it = peer_to_fd.find(key);
+    if (it == peer_to_fd.end() || datagram.size() > 16384) return false;
+    thread_local std::vector<uint8_t> frame;
+    frame.resize(2 + datagram.size());
+    frame[0] = uint8_t((datagram.size() >> 8) & 0xffu);
+    frame[1] = uint8_t(datagram.size() & 0xffu);
+    std::memcpy(frame.data() + 2, datagram.data(), datagram.size());
+    std::size_t off = 0;
+    while (off < frame.size()) {
+      const ssize_t w = ::send(it->second, frame.data() + off, frame.size() - off, MSG_NOSIGNAL);
+      if (w <= 0) return false;
+      off += static_cast<std::size_t>(w);
+    }
+    return true;
+  }
+};
+
+struct ActiveTcpGuard {
+  ~ActiveTcpGuard() { g_active_tcp_clients.fetch_sub(1, std::memory_order_relaxed); }
+};
 
 void handle_signal(int) {
   g_stop = 1;
+}
+
+void handle_sighup(int) {
+  g_reload_peers = 1;
+}
+
+bool get_file_mtime(const std::string& path, time_t& out_mtime) {
+  struct stat st{};
+  if (::stat(path.c_str(), &st) != 0) return false;
+  out_mtime = st.st_mtime;
+  return true;
 }
 
 uint64_t now_sec() {
@@ -61,10 +120,18 @@ std::string addr_to_key(const sockaddr_in& sa) {
 
 bool key_to_addr(const std::string& key, sockaddr_in& out) {
   const auto pos = key.rfind(':');
-  if (pos == std::string::npos) return false;
+  if (pos == std::string::npos || pos + 1 >= key.size()) return false;
+  uint32_t port_val = 0;
+  for (std::size_t i = pos + 1; i < key.size(); ++i) {
+    const char ch = key[i];
+    if (ch < '0' || ch > '9') return false;
+    port_val = port_val * 10u + uint32_t(ch - '0');
+    if (port_val > 65535u) return false;
+  }
+  if (port_val == 0) return false;
   std::memset(&out, 0, sizeof(out));
   out.sin_family = AF_INET;
-  out.sin_port = htons(static_cast<uint16_t>(std::stoi(key.substr(pos + 1))));
+  out.sin_port = htons(static_cast<uint16_t>(port_val));
   return ::inet_pton(AF_INET, key.substr(0, pos).c_str(), &out.sin_addr) == 1;
 }
 
@@ -155,8 +222,10 @@ void proxy_to_decoy(int client_fd,
 void handle_split_tcp_client(int client_fd,
                              const std::string& peer_key,
                              sln3::server::SessionRouter& router,
+                             TcpPeerRegistry& tcp_peers,
                              int tun_fd,
                              const sln3::server::ServerConfig& cfg) {
+  ActiveTcpGuard tcp_guard;
   int one = 1;
   ::setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 
@@ -193,15 +262,28 @@ void handle_split_tcp_client(int client_fd,
       }
       return false;
     }
-    verified_once = true;
+    if (!verified_once) {
+      verified_once = true;
+      tcp_peers.set(peer_key, client_fd);
+    }
     if (res.tun_ip_packet.has_value() && tun_fd >= 0) {
       (void)::write(tun_fd, res.tun_ip_packet->data(), res.tun_ip_packet->size());
     }
     if (res.response_datagram.has_value()) {
       const auto& resp = *res.response_datagram;
-      uint8_t rh[2] = {uint8_t((resp.size() >> 8) & 0xffu), uint8_t(resp.size() & 0xffu)};
-      (void)::send(client_fd, rh, 2, MSG_NOSIGNAL);
-      (void)::send(client_fd, resp.data(), resp.size(), MSG_NOSIGNAL);
+      if (resp.size() <= 16384) {
+        thread_local std::vector<uint8_t> out_frame;
+        out_frame.resize(2 + resp.size());
+        out_frame[0] = uint8_t((resp.size() >> 8) & 0xffu);
+        out_frame[1] = uint8_t(resp.size() & 0xffu);
+        std::memcpy(out_frame.data() + 2, resp.data(), resp.size());
+        std::size_t off = 0;
+        while (off < out_frame.size()) {
+          const ssize_t w = ::send(client_fd, out_frame.data() + off, out_frame.size() - off, MSG_NOSIGNAL);
+          if (w <= 0) return false;
+          off += static_cast<std::size_t>(w);
+        }
+      }
     }
     return true;
   };
@@ -210,13 +292,15 @@ void handle_split_tcp_client(int client_fd,
 
   while (!g_stop) {
     uint8_t nh[2]{};
-    if (!read_exact_timeout(client_fd, nh, 2, 15000)) break;
+    // 45s idle timeout gives 3x headroom over the client's 15s keepalive interval
+    if (!read_exact_timeout(client_fd, nh, 2, 45000)) break;
     const uint16_t sz = (uint16_t(nh[0]) << 8) | uint16_t(nh[1]);
     if (sz == 0 || sz > 16384) break;
     frame.resize(sz);
-    if (!read_exact_timeout(client_fd, frame.data(), sz, 5000)) break;
+    if (!read_exact_timeout(client_fd, frame.data(), sz, 8000)) break;
     if (!process_pkt(frame)) break;
   }
+  tcp_peers.remove_if_match(peer_key, client_fd);
   ::close(client_fd);
 }
 
@@ -264,6 +348,9 @@ int run_bridge_relay(const sln3::server::ServerConfig& cfg) {
         last_client = cli;
         has_last_client = true;
         const std::string tag_key(reinterpret_cast<const char*>(buf.data() + 1), 8);
+        if (last_peer_by_tag.size() >= kMaxBridgeTags && last_peer_by_tag.find(tag_key) == last_peer_by_tag.end()) {
+          last_peer_by_tag.erase(last_peer_by_tag.begin());
+        }
         last_peer_by_tag[tag_key] = cli;
         (void)::sendto(out_sock, buf.data(), static_cast<std::size_t>(n), 0,
                        reinterpret_cast<const sockaddr*>(&exit_sa), sizeof(exit_sa));
@@ -297,6 +384,7 @@ int run_bridge_relay(const sln3::server::ServerConfig& cfg) {
 int main(int argc, char** argv) {
   std::signal(SIGINT, handle_signal);
   std::signal(SIGTERM, handle_signal);
+  std::signal(SIGHUP, handle_sighup);
   std::signal(SIGPIPE, SIG_IGN);
 
   sln3::server::ServerConfig cfg;
@@ -321,6 +409,8 @@ int main(int argc, char** argv) {
   }
 
   sln3::server::SessionRouter router(cfg);
+  time_t last_peers_mtime = 0;
+  (void)get_file_mtime(peers_path, last_peers_mtime);
   const std::size_t loaded = load_peers_file(peers_path, router);
   std::cout << "[SLN-3 Exit] Loaded " << loaded << " peer(s) from " << peers_path
             << " | PQ ML-KEM-1024=" << (sln3::crypto::pq_is_available() ? "ON" : "X25519-FALLBACK")
@@ -334,7 +424,10 @@ int main(int argc, char** argv) {
 
   const int udp_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
   int reuse = 1;
+  int buf_bytes = 4 * 1024 * 1024;
   ::setsockopt(udp_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+  ::setsockopt(udp_fd, SOL_SOCKET, SO_RCVBUF, &buf_bytes, sizeof(buf_bytes));
+  ::setsockopt(udp_fd, SOL_SOCKET, SO_SNDBUF, &buf_bytes, sizeof(buf_bytes));
   sockaddr_in udp_sa{};
   udp_sa.sin_family = AF_INET;
   udp_sa.sin_port = htons(cfg.udp_port);
@@ -354,7 +447,9 @@ int main(int argc, char** argv) {
     std::cerr << "[SLN-3 Exit] WARNING: Split-TCP listener unavailable on :" << cfg.split_tcp_port << "\n";
   }
 
-  // TCP Split-Stream accept thread
+  TcpPeerRegistry tcp_peers;
+
+  // TCP Split-Stream accept thread (bounded concurrent workers to stop thread-exhaustion DoS)
   std::thread tcp_thread([&]() {
     while (!g_stop && tcp_fd >= 0) {
       struct pollfd pfd{tcp_fd, POLLIN, 0};
@@ -363,8 +458,13 @@ int main(int argc, char** argv) {
       socklen_t clen = sizeof(cli);
       const int cfd = ::accept(tcp_fd, reinterpret_cast<sockaddr*>(&cli), &clen);
       if (cfd >= 0) {
+        if (g_active_tcp_clients.fetch_add(1, std::memory_order_relaxed) >= kMaxTcpClients) {
+          g_active_tcp_clients.fetch_sub(1, std::memory_order_relaxed);
+          ::close(cfd);
+          continue;
+        }
         const std::string key = addr_to_key(cli);
-        std::thread(handle_split_tcp_client, cfd, key, std::ref(router), tun_fd, std::cref(cfg)).detach();
+        std::thread(handle_split_tcp_client, cfd, key, std::ref(router), std::ref(tcp_peers), tun_fd, std::cref(cfg)).detach();
       }
     }
   });
@@ -374,11 +474,23 @@ int main(int argc, char** argv) {
 
   std::vector<uint8_t> buf(4096);
   uint64_t last_prune = now_sec();
+  uint64_t last_reload_check = last_prune;
   while (!g_stop) {
     struct pollfd pfds[2] = {{udp_fd, POLLIN, 0}, {tun_fd, static_cast<short>(tun_fd >= 0 ? POLLIN : 0), 0}};
     const nfds_t nfds = (tun_fd >= 0) ? 2 : 1;
     const int pr = ::poll(pfds, nfds, 1000);
     const uint64_t now = now_sec();
+    if (g_reload_peers || now - last_reload_check >= 5) {
+      time_t cur_mtime = 0;
+      const bool forced = (g_reload_peers != 0);
+      g_reload_peers = 0;
+      last_reload_check = now;
+      if (get_file_mtime(peers_path, cur_mtime) && (forced || cur_mtime != last_peers_mtime)) {
+        const std::size_t reloaded = load_peers_file(peers_path, router);
+        last_peers_mtime = cur_mtime;
+        std::cout << "[SLN-3 Exit] Hot-reloaded " << reloaded << " peer(s) from " << peers_path << "\n";
+      }
+    }
     if (now - last_prune >= 30) {
       router.prune_expired(now);
       last_prune = now;
@@ -386,11 +498,13 @@ int main(int argc, char** argv) {
     if (pr <= 0) continue;
 
     if (pfds[0].revents & POLLIN) {
-      sockaddr_in cli{};
-      socklen_t clen = sizeof(cli);
-      const ssize_t n = ::recvfrom(udp_fd, buf.data(), buf.size(), 0,
-                                   reinterpret_cast<sockaddr*>(&cli), &clen);
-      if (n > 0) {
+      for (int batch = 0; batch < 32; ++batch) {
+        sockaddr_in cli{};
+        socklen_t clen = sizeof(cli);
+        const ssize_t n = ::recvfrom(udp_fd, buf.data(), buf.size(),
+                                     batch == 0 ? 0 : MSG_DONTWAIT,
+                                     reinterpret_cast<sockaddr*>(&cli), &clen);
+        if (n <= 0) break;
         std::span<const uint8_t> raw(buf.data(), static_cast<std::size_t>(n));
         uint16_t turn_ch = 0;
         std::span<const uint8_t> unwrapped;
@@ -417,15 +531,19 @@ int main(int argc, char** argv) {
     }
 
     if (tun_fd >= 0 && (pfds[1].revents & POLLIN)) {
-      const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
-      if (n > 0) {
+      for (int batch = 0; batch < 32; ++batch) {
+        const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
+        if (n <= 0) break;
         const auto out_opt = router.encapsulate_tun_packet(
             std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)), now);
         if (out_opt.has_value()) {
-          sockaddr_in dst{};
-          if (key_to_addr(out_opt->peer_addr_key, dst)) {
-            (void)::sendto(udp_fd, out_opt->datagram.data(), out_opt->datagram.size(), 0,
-                           reinterpret_cast<const sockaddr*>(&dst), sizeof(dst));
+          // Route return traffic over Split-TCP socket if session is active there, else UDP
+          if (!tcp_peers.send_frame(out_opt->peer_addr_key, out_opt->datagram)) {
+            sockaddr_in dst{};
+            if (key_to_addr(out_opt->peer_addr_key, dst)) {
+              (void)::sendto(udp_fd, out_opt->datagram.data(), out_opt->datagram.size(), 0,
+                             reinterpret_cast<const sockaddr*>(&dst), sizeof(dst));
+            }
           }
         }
       }

@@ -20,6 +20,17 @@ public/assets/aistudio/
 public/piligrim-ui-export.zip
 *.jks
 *.keystore
+*.key
+*.pem
+*.p12
+*.pfx
 keystore.properties
+vpn_seed.cfg
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
 ai-docs/
 PILIGRIM_REPORT.md
+

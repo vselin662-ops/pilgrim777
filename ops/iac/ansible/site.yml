@@ -1,0 +1,139 @@
+---
+- name: Harden Piligrim VPS baseline (Zero Trust IaC)
+  hosts: piligrim_vps
+  become: true
+  vars:
+    repo_dir: /opt/piligrim
+    admin_ssh_port: 22
+    journal_max_mb: 200
+  tasks:
+    - name: Install baseline security & ops packages
+      ansible.builtin.apt:
+        name:
+          - ufw
+          - fail2ban
+          - unattended-upgrades
+          - curl
+          - jq
+          - auditd
+        state: present
+        update_cache: true
+
+    - name: Allow required firewall ports
+      community.general.ufw:
+        rule: allow
+        port: "{{ item.port }}"
+        proto: "{{ item.proto }}"
+      loop:
+        - { port: "{{ admin_ssh_port }}", proto: tcp }
+        - { port: "80", proto: tcp }
+        - { port: "443", proto: tcp }
+        - { port: "443", proto: udp }
+        - { port: "9443", proto: udp }
+        - { port: "8444", proto: tcp }
+
+    - name: Enforce default-deny incoming firewall policy
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+
+    - name: Hardened SSH drop-in (key-only auth, zero password login)
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/99-piligrim-hardening.conf
+        mode: "0644"
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          ChallengeResponseAuthentication no
+          PermitEmptyPasswords no
+          PermitRootLogin prohibit-password
+          MaxAuthTries 3
+          X11Forwarding no
+          ClientAliveInterval 300
+          ClientAliveCountMax 2
+      notify: Validate and reload sshd
+
+    - name: Hardened sysctl drop-in (VPN-safe forwarding preserved)
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-piligrim-hardening.conf
+        mode: "0644"
+        content: |
+          net.ipv4.tcp_syncookies = 1
+          net.ipv4.conf.all.rp_filter = 2
+          net.ipv4.conf.default.rp_filter = 2
+          net.ipv4.conf.all.accept_redirects = 0
+          net.ipv4.conf.default.accept_redirects = 0
+          net.ipv4.conf.all.send_redirects = 0
+          kernel.kptr_restrict = 2
+          kernel.dmesg_restrict = 1
+          net.ipv4.ip_forward = 1
+      notify: Apply sysctl
+
+    - name: Ensure strict permissions on SLN-3 peer config and SLN-2 keys if present
+      ansible.builtin.file:
+        path: /etc/sln3/peers.conf
+        mode: "0600"
+      ignore_errors: true
+
+    - name: Enable unattended security upgrades
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+
+    - name: Ensure fail2ban is enabled and started
+      ansible.builtin.systemd:
+        name: fail2ban
+        enabled: true
+        state: started
+
+    - name: Ensure /etc/piligrim ops directory exists
+      ansible.builtin.file:
+        path: /etc/piligrim
+        state: directory
+        mode: "0700"
+
+    - name: Deploy decoy banner directory for Nginx edge trap
+      ansible.builtin.file:
+        path: /var/www/piligrim-decoy
+        state: directory
+        mode: "0755"
+
+    - name: Cap systemd journal disk usage (FinOps)
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/journald.conf
+        regexp: '^#?SystemMaxUse='
+        line: "SystemMaxUse={{ journal_max_mb }}M"
+      notify: Restart journald
+
+    - name: Install GitOps & FinOps systemd units
+      ansible.builtin.copy:
+        src: "{{ repo_dir }}/{{ item.src }}"
+        dest: "/etc/systemd/system/{{ item.dest }}"
+        remote_src: true
+        mode: "0644"
+      loop:
+        - { src: ops/gitops/piligrim-gitops.service, dest: piligrim-gitops.service }
+        - { src: ops/gitops/piligrim-gitops.timer, dest: piligrim-gitops.timer }
+        - { src: ops/finops/piligrim-finops.service, dest: piligrim-finops.service }
+        - { src: ops/finops/piligrim-finops.timer, dest: piligrim-finops.timer }
+
+    - name: Enable FinOps daily disk cleanup timer
+      ansible.builtin.systemd:
+        name: piligrim-finops.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Validate and reload sshd
+      ansible.builtin.shell: sshd -t && systemctl reload ssh
+    - name: Apply sysctl
+      ansible.builtin.command: sysctl --system
+    - name: Restart journald
+      ansible.builtin.systemd:
+        name: systemd-journald
+        state: restarted

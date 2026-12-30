@@ -38,8 +38,10 @@
 -keepclassmembers class * extends android.webkit.WebChromeClient { *; }
 -keepclassmembers class * extends android.webkit.WebViewClient { *; }
 
-# Suppress verbose debug logs in release builds
+# Suppress verbose, debug, info, and warning logs in release builds
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int d(...);
+    public static int i(...);
+    public static int w(...);
 }

@@ -39,36 +39,39 @@ uint64_t read_be64(const uint8_t* p) noexcept {
   return v;
 }
 
-std::size_t choose_pad_len(uint16_t min_pad, uint16_t max_pad) {
+std::size_t choose_pad_len(uint16_t min_pad, uint16_t max_pad) noexcept {
   if (max_pad <= min_pad) return std::min<std::size_t>(min_pad, kMaxPaddingLen);
   uint8_t rnd = 0;
-  (void)crypto::random_bytes(std::span<uint8_t>(&rnd, 1));
+  crypto::fast_random_bytes(std::span<uint8_t>(&rnd, 1));
   const uint16_t span = static_cast<uint16_t>(max_pad - min_pad + 1);
   return std::min<std::size_t>(min_pad + (rnd % span), kMaxPaddingLen);
 }
 
-std::vector<uint8_t> build_inner_plaintext(PacketType type,
-                                           uint8_t flags,
-                                           uint64_t session_id,
-                                           uint64_t seq,
-                                           std::span<const uint8_t> body,
-                                           uint16_t min_pad,
-                                           uint16_t max_pad) {
+void build_inner_plaintext_into(std::vector<uint8_t>& plain,
+                                PacketType type,
+                                uint8_t flags,
+                                uint64_t session_id,
+                                uint64_t seq,
+                                std::span<const uint8_t> body,
+                                uint16_t min_pad,
+                                uint16_t max_pad) {
   const std::size_t pad_len = choose_pad_len(min_pad, max_pad);
-  std::vector<uint8_t> plain;
-  plain.reserve(1 + kInnerPlainMetaLen + body.size() + pad_len);
-  plain.push_back(static_cast<uint8_t>(type));
-  plain.push_back(flags);
-  push_be64(plain, session_id);
-  push_be64(plain, seq);
-  plain.push_back(static_cast<uint8_t>(pad_len));
-  plain.insert(plain.end(), body.begin(), body.end());
-  if (pad_len > 0) {
-    const std::size_t old_sz = plain.size();
-    plain.resize(old_sz + pad_len);
-    (void)crypto::random_bytes(std::span<uint8_t>(plain.data() + old_sz, pad_len));
+  const std::size_t total = 19u + body.size() + pad_len;
+  plain.resize(total);
+  uint8_t* p = plain.data();
+  p[0] = static_cast<uint8_t>(type);
+  p[1] = flags;
+  for (int i = 0; i < 8; ++i) {
+    p[2 + i] = uint8_t((session_id >> ((7 - i) * 8)) & 0xffu);
+    p[10 + i] = uint8_t((seq >> ((7 - i) * 8)) & 0xffu);
   }
-  return plain;
+  p[18] = static_cast<uint8_t>(pad_len);
+  if (!body.empty()) {
+    std::memcpy(p + 19, body.data(), body.size());
+  }
+  if (pad_len > 0) {
+    crypto::fast_random_bytes(std::span<uint8_t>(p + 19 + body.size(), pad_len));
+  }
 }
 
 bool parse_inner_plaintext(std::span<const uint8_t> plain, DecodedPacket& out_pkt) {
@@ -174,13 +177,12 @@ std::vector<uint8_t> seal_handshake_packet(const crypto::Bytes32& psk,
   crypto::Nonce12 aead_nonce{};
   std::memcpy(aead_nonce.data(), outer_rand.data() + 4, 12);
 
-  const auto plain = build_inner_plaintext(type, 0, session_id, seq, body, min_pad, max_pad);
-  const auto ct = crypto::aead_encrypt(psk, aead_nonce, header, plain);
+  thread_local std::vector<uint8_t> plain;
+  build_inner_plaintext_into(plain, type, 0, session_id, seq, body, min_pad, max_pad);
 
-  std::vector<uint8_t> datagram;
-  datagram.reserve(kOuterHeaderLen + ct.size());
-  datagram.insert(datagram.end(), header.begin(), header.end());
-  datagram.insert(datagram.end(), ct.begin(), ct.end());
+  std::vector<uint8_t> datagram(kOuterHeaderLen + plain.size() + crypto::kTagLen);
+  std::memcpy(datagram.data(), header.data(), kOuterHeaderLen);
+  crypto::aead_encrypt_into(datagram.data() + kOuterHeaderLen, psk, aead_nonce, header, plain);
   return datagram;
 }
 
@@ -193,8 +195,8 @@ bool looks_like_valid_outer_tag(const crypto::Bytes32& psk,
   std::memcpy(outer_rand.data() + 1, datagram.data() + 9, 15);
   const auto provided = datagram.subspan(1, 8);
   const uint64_t base_bucket = epoch_now_sec / 30u;
-  // Accept +/- 2 buckets (+/- 60 seconds clock skew)
-  for (int64_t delta = -2; delta <= 2; ++delta) {
+  // Accept +/- 10 buckets (+/- 5 minutes clock skew) to prevent false handshake drops on mobile devices
+  for (int64_t delta = -10; delta <= 10; ++delta) {
     if (delta < 0 && static_cast<uint64_t>(-delta) > base_bucket) continue;
     const uint64_t bucket = static_cast<uint64_t>(static_cast<int64_t>(base_bucket) + delta);
     const auto expected = crypto::compute_epoch_tag(psk, bucket, outer_rand);
@@ -240,27 +242,22 @@ std::vector<uint8_t> seal_data_packet(const crypto::Bytes32& dir_key,
   // [17..23]: random 7B entropy
   std::array<uint8_t, kOuterHeaderLen> hdr{};
   std::array<uint8_t, 8> rand8{};
-  (void)crypto::random_bytes(rand8);
+  crypto::fast_random_bytes(rand8);
   hdr[0] = uint8_t((rand8[0] & 0x3fu) | 0x40u);
 
-  std::array<uint8_t, 8> sid_be{};
-  std::array<uint8_t, 8> seq_be{};
   for (int i = 0; i < 8; ++i) {
-    sid_be[i] = uint8_t((session_id >> ((7 - i) * 8)) & 0xffu) ^ mask_key[i];
-    seq_be[i] = uint8_t((seq >> ((7 - i) * 8)) & 0xffu) ^ mask_key[8 + i];
+    hdr[1 + i] = uint8_t((session_id >> ((7 - i) * 8)) & 0xffu) ^ mask_key[i];
+    hdr[9 + i] = uint8_t((seq >> ((7 - i) * 8)) & 0xffu) ^ mask_key[8 + i];
   }
-  std::memcpy(hdr.data() + 1, sid_be.data(), 8);
-  std::memcpy(hdr.data() + 9, seq_be.data(), 8);
   std::memcpy(hdr.data() + 17, rand8.data() + 1, 7);
 
   const auto nonce = crypto::make_counter_nonce(dir_salt, seq);
-  const auto plain = build_inner_plaintext(type, 0, session_id, seq, payload, min_pad, max_pad);
-  const auto ct = crypto::aead_encrypt(dir_key, nonce, hdr, plain);
+  thread_local std::vector<uint8_t> plain;
+  build_inner_plaintext_into(plain, type, 0, session_id, seq, payload, min_pad, max_pad);
 
-  std::vector<uint8_t> datagram;
-  datagram.reserve(kOuterHeaderLen + ct.size());
-  datagram.insert(datagram.end(), hdr.begin(), hdr.end());
-  datagram.insert(datagram.end(), ct.begin(), ct.end());
+  std::vector<uint8_t> datagram(kOuterHeaderLen + plain.size() + crypto::kTagLen);
+  std::memcpy(datagram.data(), hdr.data(), kOuterHeaderLen);
+  crypto::aead_encrypt_into(datagram.data() + kOuterHeaderLen, dir_key, nonce, hdr, plain);
   return datagram;
 }
 
@@ -275,7 +272,7 @@ bool open_data_packet(const crypto::Bytes32& dir_key,
     hdr_seq = (hdr_seq << 8) | uint64_t(datagram[9 + i] ^ mask_key[8 + i]);
   }
   const auto nonce = crypto::make_counter_nonce(dir_salt, hdr_seq);
-  std::vector<uint8_t> plain;
+  thread_local std::vector<uint8_t> plain;
   if (!crypto::aead_decrypt(plain, dir_key, nonce,
                             datagram.subspan(0, kOuterHeaderLen),
                             datagram.subspan(kOuterHeaderLen))) {

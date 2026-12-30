@@ -1,0 +1,11 @@
+# Иисус жив!
+User-agent: *
+Disallow: /.env
+Disallow: /.git/
+Disallow: /.ssh/
+Disallow: /wp-admin/
+Disallow: /wp-login.php
+Disallow: /phpmyadmin/
+Disallow: /actuator/
+Disallow: /backup.sql
+Disallow: /backup.zip

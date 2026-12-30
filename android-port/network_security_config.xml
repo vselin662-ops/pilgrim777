@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hardened Android Network Security Config (release):
+     - Blocks all cleartext HTTP traffic
+     - Trusts system CAs only (blocks user-installed MITM proxy certs in release)
+     - Optional SPKI pin-set block ready for selin777ru.duckdns.org once rotated on VPS
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">selin777ru.duckdns.org</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+        <!--
+        Uncomment after generating your live SPKI SHA-256 pin + backup pin:
+        openssl s_client -servername selin777ru.duckdns.org -connect selin777ru.duckdns.org:443 </dev/null 2>/dev/null \
+          | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der \
+          | openssl dgst -sha256 -binary | openssl enc -base64
+
+        <pin-set expiration="2027-12-31">
+            <pin digest="SHA-256">REPLACE_WITH_PRIMARY_SPKI_PIN_BASE64</pin>
+            <pin digest="SHA-256">REPLACE_WITH_BACKUP_SPKI_PIN_BASE64</pin>
+        </pin-set>
+        -->
+    </domain-config>
+</network-security-config>

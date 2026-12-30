@@ -1,0 +1,27 @@
+# Fail2Ban jail for Piligrim active defense (HTTP/HTTPS probes only — never touches SSH/VPN ports).
+# Copy to /etc/fail2ban/jail.d/piligrim-decoy.local
+# IMPORTANT: add your own trusted IP(s) to ignoreip if you ever test probes manually.
+
+[piligrim-decoy]
+enabled  = true
+filter   = piligrim-decoy
+port     = http,https
+backend  = auto
+logpath  = /var/log/piligrim-security.log
+           /var/log/nginx/piligrim-decoy.log
+findtime = 10m
+maxretry = 3
+bantime  = 24h
+ignoreip = 127.0.0.1/8 ::1
+
+# Separate instant-ban jail for explicit Canary treasure-trap hits (1 hit = 24h ban)
+[piligrim-canary]
+enabled  = true
+filter   = piligrim-canary
+port     = http,https
+backend  = auto
+logpath  = /var/log/piligrim-security.log
+findtime = 10m
+maxretry = 1
+bantime  = 24h
+ignoreip = 127.0.0.1/8 ::1

@@ -1,0 +1,15 @@
+[Unit]
+Description=Piligrim GitOps Drift-Safe Sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/piligrim/ops.env
+WorkingDirectory=/opt/piligrim
+ExecStart=/usr/bin/env bash /opt/piligrim/ops/gitops/gitops-sync.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/piligrim /var/lib/piligrim /var/log
+TimeoutStartSec=180

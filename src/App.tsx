@@ -898,7 +898,12 @@ export default function App() {
                           <p className="text-xs font-medium text-rose-200">
                             {isEn ? 'Unable to reach channel.' : 'Не удалось установить канал.'}
                           </p>
-                          <p className="font-mono text-[11px] leading-snug text-rose-300/90 break-words">
+                          <p className="text-[11px] leading-snug text-[#EFE6D5]/80">
+                            {isEn
+                              ? 'Turn off any other active VPN, enable automatic date & time, or try switching Wi-Fi / LTE.'
+                              : 'Выключите другой VPN, включите автонастройку времени или смените Wi-Fi / LTE.'}
+                          </p>
+                          <p className="font-mono text-[10px] leading-snug text-rose-300/75 break-words">
                             {connError}
                           </p>
                         </div>

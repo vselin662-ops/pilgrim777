@@ -1,3 +1,10 @@
+/*
+ * ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+ * ⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠀⠀⠀⠀⠀⠀
+ * ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+ *            ИИСУС ЖИВ!
+ *  Секретов здесь нет. Доброго пути.
+ */
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +24,15 @@ import {
   type FilmCrewBriefContext,
 } from './src/services/filmCrewPrompt.ts';
 import { createRelayRouter } from './relayRouter.ts';
+import {
+  appendSecurityLogLine,
+  classifyProbePath,
+  DECOY_HTML_PAGE,
+  getDecoyPlainText,
+  sanitizeForLog,
+  sendCanaryTelegramAlert,
+  type ProbeKind,
+} from './securityBanner.ts';
 import type { AppLanguage } from './src/types/piligrim.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -51,6 +67,11 @@ function getAudioGeminiClient(): GoogleGenAI | null {
   });
 }
 
+const MAX_SESSIONS = 2000;
+const GPU_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const GPU_VIDEO_MIMES = new Set(['video/mp4', 'video/webm']);
+const GPU_ASPECT_RATIOS = new Set(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', '2.39:1']);
+
 function pruneOldSessions() {
   if (sessionInteractionMap.size < 500) return;
   const cutoff = Date.now() - 12 * 3600 * 1000;
@@ -59,6 +80,66 @@ function pruneOldSessions() {
       sessionInteractionMap.delete(key);
     }
   }
+  if (sessionInteractionMap.size >= MAX_SESSIONS) {
+    const excess = sessionInteractionMap.size - MAX_SESSIONS + 100;
+    let removed = 0;
+    for (const key of sessionInteractionMap.keys()) {
+      sessionInteractionMap.delete(key);
+      if (++removed >= excess) break;
+    }
+  }
+}
+
+const rateBuckets = new Map<string, number[]>();
+
+function createRateLimiter(bucketName: string, maxRequests: number, windowMs: number): express.RequestHandler {
+  return (req, res, next) => {
+    const ip = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+    const key = `${bucketName}:${ip}`;
+    const now = Date.now();
+    const recent = (rateBuckets.get(key) ?? []).filter((ts) => now - ts < windowMs);
+    if (recent.length >= maxRequests) {
+      rateBuckets.set(key, recent);
+      res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
+      res.status(429).json({
+        ok: false,
+        error: 'Слишком много запросов. Подождите немного и попробуйте снова.',
+      });
+      return;
+    }
+    recent.push(now);
+    rateBuckets.set(key, recent);
+    if (rateBuckets.size > 5000) {
+      for (const [k, list] of rateBuckets.entries()) {
+        const alive = list.filter((ts) => now - ts < windowMs);
+        if (alive.length === 0) rateBuckets.delete(k);
+        else rateBuckets.set(k, alive);
+      }
+    }
+    next();
+  };
+}
+
+const DAILY_AI_BUDGET_CALLS = Math.max(10, Number(process.env.DAILY_AI_BUDGET_CALLS) || 500);
+const DAILY_GPU_BUDGET_CALLS = Math.max(1, Number(process.env.DAILY_GPU_BUDGET_CALLS) || 50);
+const dailyUsageCounters = new Map<string, { day: string; count: number }>();
+
+function createDailyBudgetGuard(bucketName: string, dailyLimit: number): express.RequestHandler {
+  return (_req, res, next) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const current = dailyUsageCounters.get(bucketName);
+    const entry = !current || current.day !== today ? { day: today, count: 0 } : current;
+    if (entry.count >= dailyLimit) {
+      res.status(429).json({
+        ok: false,
+        error: 'Дневной лимит использования достигнут. Попробуйте завтра.',
+      });
+      return;
+    }
+    entry.count += 1;
+    dailyUsageCounters.set(bucketName, entry);
+    next();
+  };
 }
 
 function buildTranscriptInput(history: HistoryItem[], message: string): string {
@@ -863,18 +944,29 @@ Tell them clearly:
 }
 
 function isForbiddenWorkerHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().trim();
+  let host = hostname.toLowerCase().trim();
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.slice(1, -1);
+  }
   if (
     !host ||
     host === 'localhost' ||
     host === '0.0.0.0' ||
     host === '::1' ||
+    host === '::' ||
     host === 'metadata.google.internal' ||
+    host === 'metadata' ||
     host.endsWith('.local') ||
+    host.endsWith('.internal') ||
     host.startsWith('127.') ||
     host.startsWith('169.254.') ||
     host.startsWith('10.') ||
-    host.startsWith('192.168.')
+    host.startsWith('192.168.') ||
+    host.startsWith('0.') ||
+    host.startsWith('::ffff:') ||
+    host.startsWith('fe80:') ||
+    host.startsWith('fc') && host.includes(':') ||
+    host.startsWith('fd') && host.includes(':')
   ) {
     return true;
   }
@@ -882,6 +974,11 @@ function isForbiddenWorkerHost(hostname: string): boolean {
   if (match172) {
     const second = Number(match172[1]);
     if (second >= 16 && second <= 31) return true;
+  }
+  const match100 = /^100\.(\d{1,3})\./.exec(host);
+  if (match100) {
+    const second = Number(match100[1]);
+    if (second >= 64 && second <= 127) return true;
   }
   return false;
 }
@@ -925,6 +1022,7 @@ function handleGpuWorkerFile(req: express.Request, res: express.Response) {
     return;
   }
   res.setHeader('Content-Type', mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
   res.send(fs.readFileSync(resolved, 'utf8'));
 }
@@ -955,6 +1053,7 @@ async function handleGpuStatus(_req: express.Request, res: express.Response) {
     const resp = await fetch(`${cfg.url}/health`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${cfg.token}` },
+      redirect: 'error',
       signal: controller.signal,
     });
     const payload = (await resp.json().catch(() => null)) as {
@@ -1025,7 +1124,8 @@ async function handleGpuRenderKeyframe(req: express.Request, res: express.Respon
     return;
   }
 
-  const aspectRatio = typeof body?.aspectRatio === 'string' ? body.aspectRatio : '16:9';
+  const rawAspect = typeof body?.aspectRatio === 'string' ? body.aspectRatio.trim() : '16:9';
+  const aspectRatio = GPU_ASPECT_RATIOS.has(rawAspect) ? rawAspect : '16:9';
   const resolution =
     body?.resolution === '4K' || body?.resolution === '1080p' || body?.resolution === '720p'
       ? body.resolution
@@ -1044,6 +1144,7 @@ async function handleGpuRenderKeyframe(req: express.Request, res: express.Respon
         'Content-Type': 'application/json',
         Authorization: `Bearer ${cfg.token}`,
       },
+      redirect: 'error',
       signal: controller.signal,
       body: JSON.stringify({
         prompt,
@@ -1072,7 +1173,8 @@ async function handleGpuRenderKeyframe(req: express.Request, res: express.Respon
       return;
     }
 
-    const mime = payload.mimeType || 'image/png';
+    const rawMime = typeof payload.mimeType === 'string' ? payload.mimeType.trim().toLowerCase() : '';
+    const mime = GPU_IMAGE_MIMES.has(rawMime) ? rawMime : 'image/png';
     res.json({
       ok: true,
       imageDataUrl: `data:${mime};base64,${payload.imageBase64}`,
@@ -1124,7 +1226,8 @@ async function handleGpuRenderVideo(req: express.Request, res: express.Response)
   const durationSec = Number.isFinite(durationSecRaw)
     ? Math.max(2, Math.min(10, Math.round(durationSecRaw)))
     : 5;
-  const aspectRatio = typeof body?.aspectRatio === 'string' ? body.aspectRatio : '16:9';
+  const rawAspect = typeof body?.aspectRatio === 'string' ? body.aspectRatio.trim() : '16:9';
+  const aspectRatio = GPU_ASPECT_RATIOS.has(rawAspect) ? rawAspect : '16:9';
   const resolution =
     body?.resolution === '4K' || body?.resolution === '1080p' || body?.resolution === '720p'
       ? body.resolution
@@ -1149,6 +1252,7 @@ async function handleGpuRenderVideo(req: express.Request, res: express.Response)
         'Content-Type': 'application/json',
         Authorization: `Bearer ${cfg.token}`,
       },
+      redirect: 'error',
       signal: controller.signal,
       body: JSON.stringify({
         prompt,
@@ -1182,10 +1286,12 @@ async function handleGpuRenderVideo(req: express.Request, res: express.Response)
       return;
     }
 
+    const rawMime = typeof payload.mimeType === 'string' ? payload.mimeType.trim().toLowerCase() : '';
+    const videoMime = GPU_VIDEO_MIMES.has(rawMime) ? rawMime : 'video/mp4';
     res.json({
       ok: true,
       videoBase64: payload.videoBase64,
-      mimeType: payload.mimeType || 'video/mp4',
+      mimeType: videoMime,
       width: payload.width,
       height: payload.height,
       frames: payload.frames,
@@ -1205,10 +1311,92 @@ async function handleGpuRenderVideo(req: express.Request, res: express.Response)
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', true);
+
+  // Baseline security headers (intentionally omits X-Frame-Options to preserve iframe embedding)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
+    res.setHeader('X-Piligrim-Note', 'Iisus Zhiv!');
+    if (IS_PROD) {
+      res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+    }
+    next();
+  });
+
+  const decoyHitTracker = new Map<string, { count: number; lastAt: number }>();
+
+  function sendDecoyResponse(req: express.Request, res: express.Response, kind: Exclude<ProbeKind, 'none'> = 'decoy') {
+    const ip = sanitizeForLog(req.ip || req.socket.remoteAddress || 'unknown', 64) || 'unknown';
+    const safePath = sanitizeForLog((req.originalUrl || req.path || '/').split('?')[0], 120) || '/';
+    const safeMethod = sanitizeForLog(req.method || 'GET', 10) || 'GET';
+    const safeUa = sanitizeForLog(String(req.headers['user-agent'] || ''), 120);
+    const now = Date.now();
+    const prev = decoyHitTracker.get(ip);
+    const count = prev && now - prev.lastAt < 60_000 ? prev.count + 1 : 1;
+    decoyHitTracker.set(ip, { count, lastAt: now });
+    if (decoyHitTracker.size > 4000) {
+      const oldest = decoyHitTracker.keys().next();
+      if (!oldest.done) decoyHitTracker.delete(oldest.value);
+    }
+    const tag = kind === 'canary' ? 'CANARY' : 'DECOY';
+    if (kind === 'canary' || count === 1 || count === 5 || count % 25 === 0) {
+      const logLine = `${new Date(now).toISOString()} [${tag}] blocked probe from=${ip} method=${safeMethod} path=${safePath} count=${count}`;
+      console.warn(logLine);
+      appendSecurityLogLine(logLine);
+    }
+    if (kind === 'canary' || count === 10) {
+      void sendCanaryTelegramAlert({
+        kind,
+        ip,
+        method: safeMethod,
+        path: safePath,
+        userAgent: safeUa,
+        service: 'piligrim-web',
+        hitCount: count,
+      });
+    }
+    const wantsHtml = String(req.headers.accept || '').includes('text/html');
+    res.status(404);
+    res.setHeader('Cache-Control', 'no-store');
+    if (wantsHtml) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(DECOY_HTML_PAGE);
+    } else {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.send(getDecoyPlainText());
+    }
+  }
+
+  // Safe fast-return decoy & canary traps for automated secret/admin/traversal/extension probes (zero self-DoS)
+  app.use((req, res, next) => {
+    const rawTarget = (req.originalUrl || req.path || '').split('?')[0];
+    const kindA = classifyProbePath(req.path);
+    const kindB = classifyProbePath(rawTarget);
+    const probeKind: ProbeKind = kindA === 'canary' || kindB === 'canary'
+      ? 'canary'
+      : kindA === 'decoy' || kindB === 'decoy'
+        ? 'decoy'
+        : 'none';
+    if (probeKind === 'none') {
+      next();
+      return;
+    }
+    sendDecoyResponse(req, res, probeKind);
+  });
+
+  const aiRateLimiter = createRateLimiter('ai', 40, 60_000);
+  const gpuRateLimiter = createRateLimiter('gpu', 20, 60_000);
+  const relayRateLimiter = createRateLimiter('relay', 240, 60_000);
+  const aiBudgetGuard = createDailyBudgetGuard('ai', DAILY_AI_BUDGET_CALLS);
+  const gpuBudgetGuard = createDailyBudgetGuard('gpu', DAILY_GPU_BUDGET_CALLS);
+
   app.use('/api/gpu', express.json({ limit: '12mb' }));
   app.use('/relay/gpu', express.json({ limit: '12mb' }));
   app.use('/api', express.json({ limit: '1mb' }));
+  app.use('/relay', relayRateLimiter);
   app.use('/relay', (req, res, next) => {
     if (req.path === '/media') {
       next();
@@ -1222,25 +1410,29 @@ async function startServer() {
     res.json({ ok: true, service: 'piligrim-support-server' });
   });
 
-  app.post('/api/support/chat', handleSupportChat);
-  app.post('/relay/support/chat', handleSupportChat);
-  app.post('/api/studio/crew', handleStudioCrew);
-  app.post('/relay/studio/crew', handleStudioCrew);
-  app.post('/api/studio/tts', handleStudioTts);
-  app.post('/relay/studio/tts', handleStudioTts);
-  app.post('/api/studio/polish-shot', handleStudioPolishShot);
-  app.post('/relay/studio/polish-shot', handleStudioPolishShot);
-  app.post('/api/studio/mentor', handleStudioMentor);
-  app.post('/relay/studio/mentor', handleStudioMentor);
+  app.post('/api/support/chat', aiRateLimiter, aiBudgetGuard, handleSupportChat);
+  app.post('/relay/support/chat', aiRateLimiter, aiBudgetGuard, handleSupportChat);
+  app.post('/api/studio/crew', aiRateLimiter, aiBudgetGuard, handleStudioCrew);
+  app.post('/relay/studio/crew', aiRateLimiter, aiBudgetGuard, handleStudioCrew);
+  app.post('/api/studio/tts', aiRateLimiter, aiBudgetGuard, handleStudioTts);
+  app.post('/relay/studio/tts', aiRateLimiter, aiBudgetGuard, handleStudioTts);
+  app.post('/api/studio/polish-shot', aiRateLimiter, aiBudgetGuard, handleStudioPolishShot);
+  app.post('/relay/studio/polish-shot', aiRateLimiter, aiBudgetGuard, handleStudioPolishShot);
+  app.post('/api/studio/mentor', aiRateLimiter, aiBudgetGuard, handleStudioMentor);
+  app.post('/relay/studio/mentor', aiRateLimiter, aiBudgetGuard, handleStudioMentor);
 
   app.get('/api/gpu/status', handleGpuStatus);
   app.get('/relay/gpu/status', handleGpuStatus);
   app.get('/api/gpu/worker-file/:name', handleGpuWorkerFile);
   app.get('/relay/gpu/worker-file/:name', handleGpuWorkerFile);
-  app.post('/api/gpu/render-keyframe', handleGpuRenderKeyframe);
-  app.post('/relay/gpu/render-keyframe', handleGpuRenderKeyframe);
-  app.post('/api/gpu/render-video', handleGpuRenderVideo);
-  app.post('/relay/gpu/render-video', handleGpuRenderVideo);
+  app.post('/api/gpu/render-keyframe', gpuRateLimiter, gpuBudgetGuard, handleGpuRenderKeyframe);
+  app.post('/relay/gpu/render-keyframe', gpuRateLimiter, gpuBudgetGuard, handleGpuRenderKeyframe);
+  app.post('/api/gpu/render-video', gpuRateLimiter, gpuBudgetGuard, handleGpuRenderVideo);
+  app.post('/relay/gpu/render-video', gpuRateLimiter, gpuBudgetGuard, handleGpuRenderVideo);
+
+  // Unknown API or relay routes return the decoy 404 instead of leaking framework errors or SPA HTML
+  app.use('/api', (req, res) => sendDecoyResponse(req, res, 'decoy'));
+  app.use('/relay', (req, res) => sendDecoyResponse(req, res, 'decoy'));
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');

@@ -71,7 +71,10 @@ class Sln1VpnService : VpnService() {
             val parts = rawSln3.split('|', limit = 2)
             val parsed = parseHostPort(parts[0], targetHost, targetPort)
             targetHost = parsed.first
-            targetPort = parsed.second
+            // Never overwrite Split-TCP port (8444) with a saved UDP port (9443)
+            if (modeCode == 1 || !parts[0].contains(':')) {
+                targetPort = parsed.second
+            }
             cred3 = parts[1].trim()
         }
 
@@ -214,7 +217,7 @@ class Sln1VpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer("1.1.1.1")
             .addDnsServer("8.8.8.8")
-            .setMtu(1140)
+            .setMtu(1260)
 
         if (includeIpv6Sinkhole) {
             builder.addAddress("fd00::2", 128)

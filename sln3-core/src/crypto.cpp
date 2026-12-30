@@ -279,14 +279,27 @@ void chacha20_xor(const Bytes32& key,
                   uint8_t* out) noexcept {
   std::size_t off = 0;
   uint32_t ctr = counter;
-  while (off < in.size()) {
-    const auto block = chacha20_block(key, ctr++, nonce);
-    const std::size_t n = std::min<std::size_t>(64, in.size() - off);
-    for (std::size_t i = 0; i < n; ++i) {
-      out[off + i] = in[off + i] ^ block[i];
+  std::array<uint8_t, 64> block{};
+  const uint8_t* src = in.data();
+  const std::size_t total = in.size();
+  while (off < total) {
+    block = chacha20_block(key, ctr++, nonce);
+    const std::size_t n = std::min<std::size_t>(64, total - off);
+    std::size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+      uint64_t a = 0;
+      uint64_t b = 0;
+      std::memcpy(&a, src + off + i, 8);
+      std::memcpy(&b, block.data() + i, 8);
+      a ^= b;
+      std::memcpy(out + off + i, &a, 8);
+    }
+    for (; i < n; ++i) {
+      out[off + i] = src[off + i] ^ block[i];
     }
     off += n;
   }
+  secure_zero(block.data(), block.size());
 }
 
 struct Poly1305Ctx {
@@ -415,8 +428,9 @@ std::array<uint8_t, 16> compute_aead_tag(const Bytes32& key,
                                          const Nonce12& nonce,
                                          std::span<const uint8_t> aad,
                                          std::span<const uint8_t> ciphertext) noexcept {
-  const auto otk_block = chacha20_block(key, 0, nonce);
+  auto otk_block = chacha20_block(key, 0, nonce);
   Poly1305Ctx poly(otk_block.data());
+  secure_zero(otk_block.data(), otk_block.size());
   static const uint8_t zeros[16]{};
 
   poly.update(aad);
@@ -431,6 +445,7 @@ std::array<uint8_t, 16> compute_aead_tag(const Bytes32& key,
   store_le64(lens, uint64_t(aad.size()));
   store_le64(lens + 8, uint64_t(ciphertext.size()));
   poly.update(lens);
+  secure_zero(lens, sizeof(lens));
   return poly.finish();
 }
 
@@ -475,6 +490,56 @@ bool random_bytes(std::span<uint8_t> out) noexcept {
   urandom.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(out.size()));
   return urandom.good();
 #endif
+}
+
+void fast_random_bytes(std::span<uint8_t> out) noexcept {
+  if (out.empty()) return;
+  constexpr std::size_t kReseedBytes = 1u << 20;  // reseed from OS RNG every 1 MiB
+  struct FastRngState {
+    Bytes32 key{};
+    Nonce12 nonce{};
+    uint32_t counter = 0;
+    std::array<uint8_t, 64> buf{};
+    std::size_t pos = 64;
+    std::size_t emitted_since_reseed = kReseedBytes;
+    bool seeded = false;
+
+    bool reseed() noexcept {
+      if (!random_bytes(key) || !random_bytes(nonce)) return false;
+      counter = 0;
+      pos = 64;
+      emitted_since_reseed = 0;
+      seeded = true;
+      return true;
+    }
+
+    ~FastRngState() {
+      secure_zero(key.data(), key.size());
+      secure_zero(nonce.data(), nonce.size());
+      secure_zero(buf.data(), buf.size());
+    }
+  };
+
+  thread_local FastRngState state;
+  if (!state.seeded || state.emitted_since_reseed >= kReseedBytes || state.counter == 0xffffffffu) {
+    if (!state.reseed()) {
+      (void)random_bytes(out);
+      return;
+    }
+  }
+
+  std::size_t off = 0;
+  while (off < out.size()) {
+    if (state.pos >= state.buf.size()) {
+      state.buf = chacha20_block(state.key, state.counter++, state.nonce);
+      state.pos = 0;
+    }
+    const std::size_t take = std::min(state.buf.size() - state.pos, out.size() - off);
+    std::memcpy(out.data() + off, state.buf.data() + state.pos, take);
+    state.pos += take;
+    state.emitted_since_reseed += take;
+    off += take;
+  }
 }
 
 Bytes32 sha256(std::span<const uint8_t> data) noexcept {
@@ -537,10 +602,12 @@ std::vector<uint8_t> hkdf_expand(const Bytes32& prk,
     msg.insert(msg.end(), info.begin(), info.end());
     msg.push_back(counter++);
     prev = hmac_sha256(prk, msg);
+    secure_zero(msg.data(), msg.size());
     prev_len = 32;
     const std::size_t take = std::min<std::size_t>(32, okm_len - okm.size());
     okm.insert(okm.end(), prev.begin(), prev.begin() + take);
   }
+  secure_zero(prev.data(), prev.size());
   return okm;
 }
 
@@ -554,7 +621,7 @@ Bytes32 x25519_clamp(Bytes32 scalar) noexcept {
 bool x25519_shared(Bytes32& out_shared,
                    const Bytes32& secret_key,
                    const Bytes32& peer_public) noexcept {
-  const Bytes32 z = x25519_clamp(secret_key);
+  Bytes32 z = x25519_clamp(secret_key);
   const Gf x = gf_unpack(peer_public.data());
 
   Gf a{}; a[0] = 1;
@@ -595,6 +662,7 @@ bool x25519_shared(Bytes32& out_shared,
   c = gf_inv(c);
   a = gf_mul(a, c);
   gf_pack(out_shared.data(), a);
+  secure_zero(z.data(), z.size());
 
   // Reject all-zero low-order shared secret per RFC 7748 Section 6.1
   uint8_t acc = 0;
@@ -610,17 +678,25 @@ Bytes32 x25519_public(const Bytes32& secret_key) noexcept {
   return pub;
 }
 
+void aead_encrypt_into(uint8_t* out_ct_and_tag,
+                       const Bytes32& key,
+                       const Nonce12& nonce,
+                       std::span<const uint8_t> aad,
+                       std::span<const uint8_t> plaintext) noexcept {
+  if (!plaintext.empty()) {
+    chacha20_xor(key, 1, nonce, plaintext, out_ct_and_tag);
+  }
+  const auto tag = compute_aead_tag(key, nonce, aad,
+                                    std::span<const uint8_t>(out_ct_and_tag, plaintext.size()));
+  std::memcpy(out_ct_and_tag + plaintext.size(), tag.data(), kTagLen);
+}
+
 std::vector<uint8_t> aead_encrypt(const Bytes32& key,
                                   const Nonce12& nonce,
                                   std::span<const uint8_t> aad,
                                   std::span<const uint8_t> plaintext) {
   std::vector<uint8_t> out(plaintext.size() + kTagLen);
-  if (!plaintext.empty()) {
-    chacha20_xor(key, 1, nonce, plaintext, out.data());
-  }
-  const auto tag = compute_aead_tag(key, nonce, aad,
-                                    std::span<const uint8_t>(out.data(), plaintext.size()));
-  std::memcpy(out.data() + plaintext.size(), tag.data(), kTagLen);
+  aead_encrypt_into(out.data(), key, nonce, aad, plaintext);
   return out;
 }
 

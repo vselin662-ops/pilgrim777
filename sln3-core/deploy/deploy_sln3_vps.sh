@@ -66,6 +66,8 @@ net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr
 net.core.rmem_max = 8388608
 net.core.wmem_max = 8388608
+net.core.rmem_default = 1048576
+net.core.wmem_default = 1048576
 SYSCTL
 sysctl --system >/dev/null
 
@@ -117,6 +119,11 @@ if [ -n "$WAN_IF" ]; then
     iptables -A FORWARD -i sln3tun0 -o "$WAN_IF" -j ACCEPT
   iptables -C FORWARD -i "$WAN_IF" -o sln3tun0 -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
     iptables -A FORWARD -i "$WAN_IF" -o sln3tun0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+  # TCP MSS clamping prevents Instagram/YouTube/Telegram TLS stalls on mobile LTE PMTU
+  iptables -t mangle -C FORWARD -i sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1220 2>/dev/null || \
+    iptables -t mangle -A FORWARD -i sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1220
+  iptables -t mangle -C FORWARD -o sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1220 2>/dev/null || \
+    iptables -t mangle -A FORWARD -o sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1220
 fi
 NETUP
   chmod 0755 /usr/local/bin/sln3-net-up.sh

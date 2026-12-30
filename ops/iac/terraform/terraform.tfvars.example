@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (gitignored) and set your values.
+domain                 = "selin777ru.duckdns.org"
+vps_host               = "CHANGE_ME_VPS_IP"
+admin_ssh_cidr         = "CHANGE_ME_ADMIN_IP/32"
+vps_monthly_budget_usd = 15
+daily_ai_budget_calls  = 500
+daily_gpu_budget_calls = 50
+gpu_idle_shutdown_min  = 15

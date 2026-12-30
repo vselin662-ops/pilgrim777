@@ -64,19 +64,9 @@ rm -rf "$WWW_DIR"/*
 cp -r "$UI_DIR/dist/"* "$WWW_DIR/"
 rm -rf "$WWW_DIR/assets/aistudio" "$WWW_DIR/piligrim-ui-export.zip"
 
-# Optional zero-prompt bootstrap seed generated strictly on VPS (never committed to git)
-SEED_FILE="$ASSETS_ROOT/vpn_seed.cfg"
-rm -f "$SEED_FILE"
-if [ -n "${VPN_SEED_ENDPOINT:-}" ]; then
-  printf '%s\n' "$VPN_SEED_ENDPOINT" > "$SEED_FILE"
-  echo "Embedded vpn_seed.cfg from VPN_SEED_ENDPOINT."
-elif [ -f /etc/sln2/clients/client002.key ]; then
-  SEED_KEY="$(tr -d ' \r\n' < /etc/sln2/clients/client002.key)"
-  if [ -n "$SEED_KEY" ]; then
-    printf '37.18.102.64|2:%s\n' "$SEED_KEY" > "$SEED_FILE"
-    echo "Embedded vpn_seed.cfg from /etc/sln2/clients/client002.key (id=2)."
-  fi
-fi
+# Zero-key free mode: never embed shared client002.key or vpn_seed.cfg inside APKs.
+# Each device auto-provisions its own isolated SLN-3 credential via HTTPS /vpn/free-provision.
+rm -f "$ASSETS_ROOT/vpn_seed.cfg"
 du -sh "$ASSETS_ROOT" "$WWW_DIR"
 
 echo "[3/6] Updating AndroidManifest.xml (profile: $APP_PROFILE, HTTPS-only traffic)..."
@@ -129,17 +119,18 @@ if [ -f "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" ]; then
   bash "$UI_DIR/sln3-core/deploy/build_android_ndk.sh" "$APP_DIR"
 fi
 
-if [ "$APP_PROFILE" != "vpn" ] && [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then
-  echo "[5/6] Updating /opt/sln3_messenger/server.py (with backup & syntax check)..."
+if [ -d /opt/sln3_messenger ] && [ -f "$UI_DIR/android-port/server_messenger.py" ]; then
+  echo "[5/6] Updating /opt/sln3_messenger/server.py + security_banner.py (free auto-provision enabled)..."
   PY_BIN="/opt/aider-venv/bin/python"
   [ -x "$PY_BIN" ] || PY_BIN="python3"
-  if "$PY_BIN" -m py_compile "$UI_DIR/android-port/server_messenger.py"; then
+  if "$PY_BIN" -m py_compile "$UI_DIR/android-port/server_messenger.py" "$UI_DIR/android-port/security_banner.py"; then
     [ -f /opt/sln3_messenger/server.py ] && cp /opt/sln3_messenger/server.py "/opt/sln3_messenger/server.py.bak.$TS"
     cp "$UI_DIR/android-port/server_messenger.py" /opt/sln3_messenger/server.py
+    [ -f "$UI_DIR/android-port/security_banner.py" ] && cp "$UI_DIR/android-port/security_banner.py" /opt/sln3_messenger/security_banner.py
     systemctl restart sln3-messenger || true
   fi
 else
-  echo "[5/6] Skipping /opt/sln3_messenger update (profile=$APP_PROFILE)."
+  echo "[5/6] Skipping /opt/sln3_messenger update (/opt/sln3_messenger not present)."
 fi
 
 echo "[6/6] Building offline Android APK via Gradle (SLN-1/SLN-2 C++ cores untouched)..."
