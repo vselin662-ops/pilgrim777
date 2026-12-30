@@ -175,6 +175,10 @@ if [ "$BUILD_MODE" = "release" ]; then
   if [ -f "$UI_DIR/android-port/verify_apk.sh" ]; then
     bash "$UI_DIR/android-port/verify_apk.sh" "$BUILT_APK" --require-release
   fi
+  if [ -d /var/www/piligrim-dl ] && [ -f "$BUILT_APK" ]; then
+    cp "$BUILT_APK" /var/www/piligrim-dl/piligrim.apk
+    echo "Updated /var/www/piligrim-dl/piligrim.apk"
+  fi
 else
   ./gradlew :app:assembleDebug --offline --no-daemon < /dev/null
   BUILT_DEBUG_APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
@@ -182,5 +186,9 @@ else
   ls -lh "$BUILT_DEBUG_APK"
   if [ -f "$UI_DIR/android-port/verify_apk.sh" ]; then
     bash "$UI_DIR/android-port/verify_apk.sh" "$BUILT_DEBUG_APK"
+  fi
+  if [ -d /var/www/piligrim-dl ] && [ -f "$BUILT_DEBUG_APK" ]; then
+    cp "$BUILT_DEBUG_APK" /var/www/piligrim-dl/piligrim.apk
+    echo "Updated /var/www/piligrim-dl/piligrim.apk"
   fi
 fi

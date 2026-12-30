@@ -7,12 +7,12 @@ set -euo pipefail
 #   Bridge node (RF cloud):   bash deploy_sln3_vps.sh --role bridge --exit-host <EXIT_HOST> --exit-port 9443 [--udp-port 9443]
 
 ROLE="exit"
-UDP_PORT="9443"
+UDP_PORT="8443"
 SPLIT_PORT="8444"
 DECOY_HOST="127.0.0.1"
 DECOY_PORT="80"
 EXIT_HOST=""
-EXIT_PORT="9443"
+EXIT_PORT="8443"
 INSTALL_DIR="/opt/sln3_v3"
 CONF_DIR="/etc/sln3"
 
@@ -147,7 +147,8 @@ WantedBy=multi-user.target
 UNIT
 fi
 
-echo "[5/5] Enabling & starting sln3-v3.service..."
+echo "[5/5] Enabling & restarting sln3-v3.service..."
 systemctl daemon-reload
-systemctl enable --now sln3-v3.service
+systemctl enable sln3-v3.service
+systemctl restart sln3-v3.service
 systemctl status sln3-v3.service --no-pager || true

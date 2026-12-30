@@ -64,14 +64,14 @@ class Sln1VpnService : VpnService() {
         if (rawSln3.isEmpty()) return null
 
         // Optional format: "host:port|id:hex" or plain "id:hex"
-        var targetHost = parseHostPort(defaultSrv, "37.18.102.64", 9443).first
-        var targetPort = if (modeCode == 2) 8444 else 9443
+        var targetHost = parseHostPort(defaultSrv, "37.18.102.64", 8443).first
+        var targetPort = if (modeCode == 2) 8444 else 8443
         var cred3 = rawSln3
         if (rawSln3.contains('|')) {
             val parts = rawSln3.split('|', limit = 2)
             val parsed = parseHostPort(parts[0], targetHost, targetPort)
             targetHost = parsed.first
-            // Never overwrite Split-TCP port (8444) with a saved UDP port (9443)
+            // Never overwrite Split-TCP port (8444) with a saved UDP port (8443)
             if (modeCode == 1 || !parts[0].contains(':')) {
                 targetPort = parsed.second
             }

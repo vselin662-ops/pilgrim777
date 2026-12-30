@@ -3,6 +3,9 @@
 #include "sln3/session.hpp"
 #include "sln3/wire.hpp"
 
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <cstring>
 #include <iostream>
