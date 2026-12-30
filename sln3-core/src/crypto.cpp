@@ -549,16 +549,17 @@ Bytes32 sha256(std::span<const uint8_t> data) noexcept {
 }
 
 Bytes32 hmac_sha256(std::span<const uint8_t> key, std::span<const uint8_t> data) noexcept {
-  Bytes32 k_pad{};
+  std::array<uint8_t, 64> k_pad{};
   if (key.size() > 64) {
-    k_pad = sha256(key);
+    const Bytes32 hashed = sha256(key);
+    std::memcpy(k_pad.data(), hashed.data(), hashed.size());
   } else if (!key.empty()) {
     std::memcpy(k_pad.data(), key.data(), key.size());
   }
   std::array<uint8_t, 64> i_pad{};
   std::array<uint8_t, 64> o_pad{};
   for (std::size_t i = 0; i < 64; ++i) {
-    const uint8_t kb = (i < 32) ? k_pad[i] : 0u;
+    const uint8_t kb = k_pad[i];
     i_pad[i] = kb ^ 0x36u;
     o_pad[i] = kb ^ 0x5cu;
   }
