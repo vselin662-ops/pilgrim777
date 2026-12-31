@@ -37,8 +37,8 @@ function getInitialSupportMessages(lang: AppLanguage, appProfile: AppProfile = '
       sender: 'support',
       text: isVpnOnly
         ? lang === 'en'
-          ? 'Hello! I am the Pilgrim VPN technical support assistant. Ask how to activate your key, configure app exceptions, Kill Switch, or protocol modes — or reach @Selin777ru / Email below.'
-          : 'Здравствуйте! Я технический ассистент Pilgrim VPN. Спросите, как активировать ключ, настроить исключения приложений, защиту от утечек или режим протокола — дам пошаговую инструкцию.'
+          ? 'Hello! This is Pilgrim VPN support. The app currently runs free with automatic access — ask about connection, protocol modes, app exceptions, or Kill Switch.'
+          : 'Здравствуйте! Это поддержка Pilgrim VPN. Сейчас приложение работает бесплатно и без ручной выдачи ключей — спросите про подключение, выбор режима, исключения приложений или Kill Switch.'
         : lang === 'en'
           ? 'Hello! I am the PILIGRIM & NA GRANI technical support assistant. Ask how to configure VPN, live streams, video calls, plans, or any app feature — or contact @Selin777ru / Email below.'
           : 'Здравствуйте! Я технический ассистент PILIGRIM и мессенджера «НА ГРАНИ». Спросите, как настроить любой раздел (например, прямые эфиры, видеовстречи, VPN или исключения) — дам пошаговую инструкцию.',
@@ -56,13 +56,16 @@ export function AmbassadorSupportSheet({
 }: AmbassadorSupportSheetProps) {
   const isEn = lang === 'en';
   const isVpnOnly = appProfile === 'vpn';
-  const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>(initialTab);
+  const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>(
+    isVpnOnly ? 'support' : initialTab
+  );
 
   const [lastInitial, setLastInitial] = useState(initialTab);
   if (open && initialTab !== lastInitial) {
     setLastInitial(initialTab);
-    setSheetTab(initialTab);
+    setSheetTab(isVpnOnly ? 'support' : initialTab);
   }
+  const activeSheetTab: 'ambassador' | 'support' = isVpnOnly ? 'support' : sheetTab;
 
   // Unit-economics-safe ambassador state:
   // 10% base (unlocked at 5+ active friends), 15% for major partners (50+ active friends)
@@ -218,7 +221,7 @@ export function AmbassadorSupportSheet({
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Ambassadors and Support' : 'Амбассадоры и поддержка'}
+      aria-label={isVpnOnly ? (isEn ? 'Support' : 'Поддержка') : isEn ? 'Ambassadors and Support' : 'Амбассадоры и поддержка'}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -227,37 +230,43 @@ export function AmbassadorSupportSheet({
         <div className="py-3 px-4 sm:px-6 border-b border-white/[0.07] shrink-0 bg-[#060910]">
           <div className="w-9 h-1 rounded-full bg-white/15 mx-auto mb-2.5 sm:hidden" />
           <div className="flex items-center justify-between gap-4">
-            <div
-              className="inline-flex items-center p-1 bg-[#05070D] border border-white/[0.08] rounded-xl"
-              role="tablist"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sheetTab === 'ambassador'}
-                onClick={() => setSheetTab('ambassador')}
-                className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  sheetTab === 'ambassador'
-                    ? 'bg-[#D6B87C] text-[#080A0F]'
-                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
-                }`}
+            {isVpnOnly ? (
+              <div className="text-sm font-semibold text-[#F4EFE6]">
+                {isEn ? 'Pilgrim Support' : 'Поддержка Pilgrim'}
+              </div>
+            ) : (
+              <div
+                className="inline-flex items-center p-1 bg-[#05070D] border border-white/[0.08] rounded-xl"
+                role="tablist"
               >
-                {isEn ? 'Ambassadors' : 'Амбассадоры'}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sheetTab === 'support'}
-                onClick={() => setSheetTab('support')}
-                className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  sheetTab === 'support'
-                    ? 'bg-[#D6B87C] text-[#080A0F]'
-                    : 'text-[#A8A095] hover:text-[#F4EFE6]'
-                }`}
-              >
-                {isEn ? 'Support Chat' : 'Чат и поддержка'}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSheetTab === 'ambassador'}
+                  onClick={() => setSheetTab('ambassador')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    activeSheetTab === 'ambassador'
+                      ? 'bg-[#D6B87C] text-[#080A0F]'
+                      : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                  }`}
+                >
+                  {isEn ? 'Ambassadors' : 'Амбассадоры'}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSheetTab === 'support'}
+                  onClick={() => setSheetTab('support')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    activeSheetTab === 'support'
+                      ? 'bg-[#D6B87C] text-[#080A0F]'
+                      : 'text-[#A8A095] hover:text-[#F4EFE6]'
+                  }`}
+                >
+                  {isEn ? 'Support Chat' : 'Чат и поддержка'}
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -272,12 +281,12 @@ export function AmbassadorSupportSheet({
 
         <div
           className={
-            sheetTab === 'ambassador'
+            activeSheetTab === 'ambassador'
               ? 'flex-1 min-h-0 overflow-y-auto p-5 sm:p-7'
               : 'flex-1 min-h-0 overflow-hidden flex flex-col'
           }
         >
-          {sheetTab === 'ambassador' ? (
+          {activeSheetTab === 'ambassador' ? (
             <div className="space-y-6">
               <div className="space-y-1.5">
                 <h2 className="font-luxury text-2xl sm:text-3xl font-semibold text-[#F4EFE6] leading-snug">
@@ -552,8 +561,8 @@ export function AmbassadorSupportSheet({
                       <p className="text-[11px] text-[#9A9386] truncate">
                         {isVpnOnly
                           ? isEn
-                            ? 'SLN-3 tunnel, keys, Kill Switch & settings'
-                            : 'Туннель SLN-3, ключи, исключения и настройки'
+                            ? 'SLN-3 tunnel, modes, Kill Switch & exceptions'
+                            : 'Туннель SLN-3, режимы, исключения и защита'
                           : isEn
                             ? 'VPN, video calls, live streams & account help'
                             : 'VPN, видеовстречи, эфиры и настройки'}
@@ -745,18 +754,16 @@ export function AmbassadorSupportSheet({
                     {(isVpnOnly
                       ? isEn
                         ? [
-                            'VPN key & setup',
+                            'Connection issue',
                             'Protocol modes',
                             'App exceptions',
                             'Kill Switch',
-                            '400 ₽ & rewards',
                           ]
                         : [
-                            'Настройка VPN и ключ',
+                            'Не подключается',
                             'Режимы протокола',
                             'Исключения приложений',
                             'Kill Switch',
-                            'Тариф 400 ₽ и бонусы',
                           ]
                       : isEn
                         ? [

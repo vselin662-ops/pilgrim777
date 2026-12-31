@@ -69,9 +69,12 @@ struct ServerHelloPayload {
   std::vector<uint8_t> server_pq_pk; // Empty unless pq_enabled == 1
 };
 
-// Sliding 64-packet anti-replay detector (RFC 6479 style bitmask)
+// Sliding 2048-packet anti-replay detector (RFC 6479 style multi-word bitmask)
 class AntiReplayWindow {
  public:
+  static constexpr uint64_t kWindowSize = 2048;
+  static constexpr std::size_t kWords = kWindowSize / 64;
+
   bool check_and_accept(uint64_t seq) noexcept;
   void reset() noexcept;
   uint64_t highest_seq() const noexcept { return highest_seq_; }
@@ -79,7 +82,7 @@ class AntiReplayWindow {
  private:
   bool initialized_ = false;
   uint64_t highest_seq_ = 0;
-  uint64_t bitmap_ = 0;
+  std::array<uint64_t, kWords> words_{};
 };
 
 // Directional session keys derived via HKDF-SHA256

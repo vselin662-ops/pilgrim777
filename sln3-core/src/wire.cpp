@@ -94,31 +94,41 @@ bool AntiReplayWindow::check_and_accept(uint64_t seq) noexcept {
   if (!initialized_) {
     initialized_ = true;
     highest_seq_ = seq;
-    bitmap_ = 1ULL;
+    words_.fill(0);
+    words_[(seq >> 6) & (kWords - 1)] = 1ULL << (seq & 63u);
     return true;
   }
   if (seq > highest_seq_) {
-    const uint64_t shift = seq - highest_seq_;
-    if (shift >= 64) {
-      bitmap_ = 1ULL;
+    const uint64_t diff = seq - highest_seq_;
+    if (diff >= kWindowSize - 64) {
+      words_.fill(0);
     } else {
-      bitmap_ = (bitmap_ << shift) | 1ULL;
+      const uint64_t old_word = highest_seq_ >> 6;
+      const uint64_t new_word = seq >> 6;
+      if (new_word > old_word) {
+        const uint64_t span = new_word - old_word;
+        for (uint64_t step = 1; step <= span; ++step) {
+          words_[(old_word + step) & (kWords - 1)] = 0;
+        }
+      }
     }
+    words_[(seq >> 6) & (kWords - 1)] |= (1ULL << (seq & 63u));
     highest_seq_ = seq;
     return true;
   }
   const uint64_t diff = highest_seq_ - seq;
-  if (diff >= 64) return false;
-  const uint64_t bit = 1ULL << diff;
-  if ((bitmap_ & bit) != 0) return false;
-  bitmap_ |= bit;
+  if (diff >= kWindowSize - 64) return false;
+  const std::size_t idx = static_cast<std::size_t>((seq >> 6) & (kWords - 1));
+  const uint64_t bit = 1ULL << (seq & 63u);
+  if ((words_[idx] & bit) != 0) return false;
+  words_[idx] |= bit;
   return true;
 }
 
 void AntiReplayWindow::reset() noexcept {
   initialized_ = false;
   highest_seq_ = 0;
-  bitmap_ = 0;
+  words_.fill(0);
 }
 
 SessionKeys derive_session_keys(const crypto::Bytes32& psk,

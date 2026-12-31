@@ -51,8 +51,8 @@ export function SettingsView({
           </h1>
           <p className="text-xs sm:text-sm text-[#A8A095] mt-1">
             {isEn
-              ? 'Device controls, app routing, and protected service bay.'
-              : 'Параметры работы Pilgrim на устройстве и служебный отсек.'}
+              ? 'Device protection, app exceptions, and connection mode.'
+              : 'Параметры защиты, исключения приложений и режим подключения.'}
           </p>
         </div>
 
@@ -231,12 +231,12 @@ export function SettingsView({
         >
           <div>
             <div className="text-sm font-medium text-[#F4EFE6]">
-              {isEn ? 'Engineering & Service Bay' : 'Инженерный отсек'}
+              {isEn ? 'Connection mode' : 'Режим подключения'}
             </div>
             <div className="text-xs text-[#9B9488]">
               {isEn
-                ? 'Route selector and bridge settings'
-                : 'Выбор маршрута и настройки моста'}
+                ? 'Auto-selection or manual channel switch'
+                : 'Автовыбор или ручное переключение канала'}
             </div>
           </div>
           {bayExpanded ? (

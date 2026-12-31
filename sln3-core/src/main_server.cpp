@@ -38,10 +38,12 @@ constexpr std::size_t kMaxBridgeTags = 4096;
 struct TcpPeerRegistry {
   std::mutex mu;
   std::unordered_map<std::string, int> peer_to_fd;
+  std::atomic<std::size_t> count{0};
 
   void set(const std::string& key, int fd) {
     std::lock_guard<std::mutex> lk(mu);
     peer_to_fd[key] = fd;
+    count.store(peer_to_fd.size(), std::memory_order_release);
   }
 
   void remove_if_match(const std::string& key, int fd) {
@@ -49,10 +51,12 @@ struct TcpPeerRegistry {
     auto it = peer_to_fd.find(key);
     if (it != peer_to_fd.end() && it->second == fd) {
       peer_to_fd.erase(it);
+      count.store(peer_to_fd.size(), std::memory_order_release);
     }
   }
 
   bool send_frame(const std::string& key, const std::vector<uint8_t>& datagram) {
+    if (count.load(std::memory_order_acquire) == 0) return false;
     std::lock_guard<std::mutex> lk(mu);
     auto it = peer_to_fd.find(key);
     if (it == peer_to_fd.end() || datagram.size() > 16384) return false;

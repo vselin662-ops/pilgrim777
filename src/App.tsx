@@ -410,7 +410,7 @@ export default function App() {
     'Авто',
     'SLN-3 UDP',
     'SLN-3 Split-16K',
-    'SLN-3 Bridge/TURN',
+    'Резерв',
   ];
 
   const [desktopDeepDive, setDesktopDeepDive] = useState(false);
@@ -1010,7 +1010,7 @@ export default function App() {
                   onToggleAppBypass={handleToggleAppBypass}
                   protocolMode={protocolMode}
                   onChangeProtocolMode={handleProtocolModeChange}
-                  onOpenAmbassador={() => handleOpenSheet('ambassador')}
+                  onOpenAmbassador={isVpnOnly ? undefined : () => handleOpenSheet('ambassador')}
                   onOpenSupport={() => handleOpenSheet('support')}
                 />
               </div>

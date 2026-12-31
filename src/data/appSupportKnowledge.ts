@@ -133,39 +133,37 @@ interface LocalFaqEntry {
 const LOCAL_FAQ: LocalFaqEntry[] = [
   {
     keywords: ['ключ', 'актив', 'вставить', 'sln-2', 'sln-3', 'sln2', 'sln3', 'key', 'activate', 'invite'],
-    ru: `**Как активировать ключ VPN:**
-1. Откройте вкладку **«Туннель»** и нажмите на центральный шестигранник.
-2. В окне **«Активация PILIGRIM VPN»** вставьте персональный ключ целиком в формате \`37.18.102.64|1:ваш_64_hex_ключ\`.
-3. Нажмите **«Активировать»** и подтвердите системный запрос Android VpnService.
+    ru: `**Доступ и ключи VPN:**
+Сейчас Pilgrim VPN работает **бесплатно и без ручной выдачи ключей** — приложение автоматически получает персональный доступ для устройства при первом запуске.
 
-Если ключ не подходит или утерян — напишите в Telegram ${SUPPORT_CONTACTS.telegramHandle}, мы проверим и выдадим актуальный доступ.`,
-    en: `**How to activate your VPN key:**
-1. Open the **Tunnel** tab and tap the center hexagon.
-2. In **PILIGRIM VPN Activation**, paste your full key in the format \`37.18.102.64|1:your_64_hex_key\`.
-3. Tap **Activate** and approve the Android VpnService prompt.
+Просто откройте вкладку **VPN** и нажмите центральный золотой шестигранник. Если доступ не выдался автоматически, проверьте интернет и напишите в Telegram ${SUPPORT_CONTACTS.telegramHandle}.`,
+    en: `**VPN access & keys:**
+Pilgrim VPN currently runs **free with automatic access** — no manual key entry is required. Your device provisions its own credential automatically on first launch.
 
-If your key is missing or rejected, message ${SUPPORT_CONTACTS.telegramHandle} and we will issue a fresh credential.`,
+Just open the **VPN** tab and tap the center gold hexagon. If automatic provisioning fails, check your internet connection and message ${SUPPORT_CONTACTS.telegramHandle}.`,
   },
   {
-    keywords: ['vpn', 'впн', 'туннел', 'исключен', 'kill', 'крутит', 'не включ', 'не работ', 'ошибк', 'маршрут', 'резерв', 'сбер', 'госуслуг', 'bypass', 'exception'],
-    ru: `**Настройка VPN и исключений приложений:**
-1. Откройте вкладку **«Туннель»** и нажмите центральный золотой шестигранник (при первом запуске разрешите Android VpnService).
-2. Для разделения трафика перейдите в **«Настройки» → «Исключения приложений»**: СберБанк Онлайн и Госуслуги по умолчанию идут **напрямую**, а YouTube и Instagram — **через Pilgrim**.
-3. **Защита от утечек (Kill Switch)** включена по умолчанию в «Настройки».
+    keywords: ['vpn', 'впн', 'туннел', 'исключен', 'kill', 'крутит', 'не включ', 'не работ', 'не подключ', 'ошибк', 'маршрут', 'резерв', 'режим', 'протокол', 'сбер', 'госуслуг', 'bypass', 'exception'],
+    ru: `**Настройка VPN, режимов и исключений:**
+1. Откройте вкладку **VPN** и нажмите центральный золотой шестигранник (при первом запуске разрешите Android VpnService).
+2. В **«Настройки» → «Режим подключения»** оставьте **«Авто»**. Если сеть режет UDP — выберите **«SLN-3 Split-16K»** (порт 8444) или **«Резерв»**.
+3. В **«Настройки» → «Исключения приложений»** СберБанк Онлайн и Госуслуги по умолчанию идут **напрямую**, а YouTube и Instagram — **через Pilgrim**.
+4. **Защита от утечек (Kill Switch)** включена по умолчанию.
 
-**Если VPN долго крутится или не подключается:**
-1. Проверьте, что вставлен полный ключ формата \`37.18.102.64|id:hex\`.
-2. Если обновляли приложение поверх старой версии — один раз очистите данные приложения и введите ключ заново.
-3. Проверьте мобильную сеть / Wi-Fi. Если проблема осталась — отправьте скриншот ошибки в Telegram ${SUPPORT_CONTACTS.telegramHandle}.`,
-    en: `**VPN setup and app exceptions:**
-1. Open **Tunnel** and tap the center gold hexagon (approve the Android VpnService prompt on first run).
-2. Open **Settings → App Exceptions** to choose which apps bypass the tunnel directly (banking, local services) and which route through Pilgrim.
-3. **Kill Switch** is enabled by default in Settings to prevent traffic leaks.
+**Если не подключается:**
+1. Выключите любой другой активный VPN на телефоне.
+2. Включите автоматическое определение даты и времени.
+3. Попробуйте переключить режим в **«Настройки» → «Режим подключения»**. Если не помогло — отправьте скриншот ошибки в Telegram ${SUPPORT_CONTACTS.telegramHandle}.`,
+    en: `**VPN setup, modes, and app exceptions:**
+1. Open **VPN** and tap the center gold hexagon (approve the Android VpnService prompt on first run).
+2. In **Settings → Connection mode**, leave **Auto** selected. If your network restricts UDP, try **SLN-3 Split-16K** (port 8444) or **Fallback**.
+3. Open **Settings → App Exceptions** to route banking/local apps directly and YouTube/Instagram through Pilgrim.
+4. **Kill Switch** is enabled by default to prevent leaks.
 
-**If the tunnel keeps spinning or fails:**
-1. Verify your key uses the full \`37.18.102.64|id:hex\` format.
-2. After reinstalling over an older build, clear app storage once and re-enter your key.
-3. Test on both Wi-Fi and LTE. If it persists, send a screenshot to ${SUPPORT_CONTACTS.telegramHandle}.`,
+**If it fails to connect:**
+1. Disable any other active VPN app.
+2. Enable automatic date & time.
+3. Try switching **Connection mode** in Settings. If the issue persists, send a screenshot to ${SUPPORT_CONTACTS.telegramHandle}.`,
   },
   {
     keywords: ['эфир', 'стрим', 'трансляц', 'obs', 'whep', 'hls', 'm3u8', 'dvr', 'stream', 'live', 'broadcast'],
