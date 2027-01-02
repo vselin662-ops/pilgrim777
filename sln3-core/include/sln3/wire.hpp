@@ -116,6 +116,16 @@ bool open_handshake_packet(const crypto::Bytes32& psk,
                            std::span<const uint8_t> datagram,
                            DecodedPacket& out_pkt);
 
+bool matches_epoch_bucket(const crypto::EpochTagKey& tag_key,
+                          uint64_t epoch_bucket,
+                          std::span<const uint8_t> datagram) noexcept;
+
+bool open_handshake_packet_at_bucket(const crypto::Bytes32& psk,
+                                     const crypto::EpochTagKey& tag_key,
+                                     uint64_t epoch_bucket,
+                                     std::span<const uint8_t> datagram,
+                                     DecodedPacket& out_pkt);
+
 // Fast check used by Active-Probe Decoy filter before spending symmetric crypto cycles
 bool looks_like_valid_outer_tag(const crypto::Bytes32& psk,
                                 uint64_t epoch_now_sec,

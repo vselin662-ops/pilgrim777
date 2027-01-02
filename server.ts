@@ -34,6 +34,11 @@ import {
   type ProbeKind,
 } from './securityBanner.ts';
 import type { AppLanguage } from './src/types/piligrim.ts';
+import { TelegramAdapter } from './telegramAdapter.ts';
+import { startChannelAutoPoster } from './telegramChannelPoster.ts';
+import { createTelegramOrchestrator } from './telegramOrchestrator.ts';
+
+export const telegramAdapter = new TelegramAdapter(createTelegramOrchestrator());
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1314,6 +1319,11 @@ async function startServer() {
   app.disable('x-powered-by');
   app.set('trust proxy', true);
 
+  // Telegram Bot API webhook — intentionally excluded from auth, rate-limit, and response-modification filters
+  app.post('/api/telegram/webhook', express.json({ limit: '1mb' }), (req, res) => {
+    void telegramAdapter.handleWebhook(req, res);
+  });
+
   // Baseline security headers (intentionally omits X-Frame-Options to preserve iframe embedding)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1456,6 +1466,10 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Piligrim server listening on http://0.0.0.0:${PORT}`);
+    telegramAdapter.registerWebhook().catch((err) => {
+      console.error('[TelegramAdapter] registerWebhook error:', err instanceof Error ? err.message : err);
+    });
+    startChannelAutoPoster(telegramAdapter);
   });
 }
 

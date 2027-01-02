@@ -63,6 +63,14 @@ class MainActivity : Activity() {
         const val KEY_KILL_SWITCH = "kill_switch"
         const val KEY_MESSENGER_ID = "messenger_crypto_id"
         const val KEY_MESSENGER_TOKEN = "messenger_device_token"
+        const val KEY_GATE_ENABLED = "tg_gate_enabled"
+        const val KEY_GATE_REQUIRED = "tg_gate_required"
+        const val KEY_IS_FOUNDER = "is_founder"
+        const val KEY_FOUNDER_RANK = "founder_rank"
+        const val KEY_FOUNDER_LIMIT = "founder_limit"
+        const val KEY_CHANNEL_VERIFIED = "channel_verified"
+        const val KEY_CHANNEL_URL = "tg_channel_url"
+        const val KEY_BOT_USERNAME = "tg_bot_username"
     }
 
     private lateinit var webView: WebView
@@ -532,6 +540,86 @@ class MainActivity : Activity() {
     @Volatile
     private var isProvisioningVpn = false
 
+    private fun persistChannelGateJson(json: JSONObject) {
+        val editor = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        if (json.has("gateEnabled")) editor.putBoolean(KEY_GATE_ENABLED, json.optBoolean("gateEnabled", false))
+        if (json.has("gateRequired")) editor.putBoolean(KEY_GATE_REQUIRED, json.optBoolean("gateRequired", false))
+        if (json.has("isFounder")) editor.putBoolean(KEY_IS_FOUNDER, json.optBoolean("isFounder", false))
+        if (json.has("founderRank")) editor.putInt(KEY_FOUNDER_RANK, json.optInt("founderRank", 0))
+        if (json.has("founderLimit")) editor.putInt(KEY_FOUNDER_LIMIT, json.optInt("founderLimit", 50))
+        if (json.has("verified") || json.has("channelVerified")) {
+            val verified = json.optBoolean("verified", json.optBoolean("channelVerified", false))
+            editor.putBoolean(KEY_CHANNEL_VERIFIED, verified)
+        }
+        if (json.has("channelUrl")) editor.putString(KEY_CHANNEL_URL, json.optString("channelUrl", "").trim())
+        if (json.has("botUsername")) editor.putString(KEY_BOT_USERNAME, json.optString("botUsername", "").trim())
+        editor.apply()
+    }
+
+    private fun readChannelGateJson(): JSONObject {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isFounder = prefs.getBoolean(KEY_IS_FOUNDER, false)
+        val verified = prefs.getBoolean(KEY_CHANNEL_VERIFIED, false)
+        val gateEnabled = prefs.getBoolean(KEY_GATE_ENABLED, false)
+        val gateRequired = prefs.getBoolean(KEY_GATE_REQUIRED, false) && gateEnabled && !isFounder && !verified
+        return JSONObject().apply {
+            put("gateEnabled", gateEnabled)
+            put("gateRequired", gateRequired)
+            put("isFounder", isFounder)
+            put("founderRank", prefs.getInt(KEY_FOUNDER_RANK, 0))
+            put("founderLimit", prefs.getInt(KEY_FOUNDER_LIMIT, 50))
+            put("verified", verified)
+            put("channelUrl", prefs.getString(KEY_CHANNEL_URL, "").orEmpty())
+            put("botUsername", prefs.getString(KEY_BOT_USERNAME, "").orEmpty())
+        }
+    }
+
+    private fun pushChannelGateInfo() {
+        val payload = JSONObject.quote(readChannelGateJson().toString())
+        runOnUiThread {
+            if (::webView.isInitialized && pageReady) {
+                webView.evaluateJavascript("window.onChannelGateUpdate && window.onChannelGateUpdate($payload);", null)
+            }
+        }
+    }
+
+    private fun fetchChannelGateStatus(onComplete: (JSONObject?) -> Unit) {
+        Thread {
+            var result: JSONObject? = null
+            var conn: HttpURLConnection? = null
+            try {
+                val uid = resolveOrCreateMessengerId()
+                val token = resolveOrCreateDeviceToken()
+                val encodedUid = URLEncoder.encode(uid, "UTF-8")
+                val url = URL("$RELAY_BASE_URL/vpn/channel-status?uid=$encodedUid")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    instanceFollowRedirects = false
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                if (conn.responseCode in 200..299) {
+                    val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val json = JSONObject(raw)
+                    if (json.optBoolean("ok", false)) {
+                        persistChannelGateJson(json)
+                        result = readChannelGateJson()
+                    }
+                }
+            } catch (_: Throwable) {
+                result = null
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+            pushChannelGateInfo()
+            handler.post { onComplete(result) }
+        }.start()
+    }
+
     private fun provisionFreeVpnKey(onComplete: (Boolean) -> Unit) {
         if (isProvisioningVpn) return
         isProvisioningVpn = true
@@ -557,8 +645,11 @@ class MainActivity : Activity() {
                     val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val json = JSONObject(raw)
                     val invite = json.optString("inviteCode", "").trim()
-                    if (json.optBoolean("ok", false) && invite.contains('|') && invite.contains(':')) {
-                        ok = saveVpnInviteCode(invite)
+                    if (json.optBoolean("ok", false)) {
+                        persistChannelGateJson(json)
+                        if (invite.contains('|') && invite.contains(':')) {
+                            ok = saveVpnInviteCode(invite)
+                        }
                     }
                 }
             } catch (_: Throwable) {
@@ -570,6 +661,7 @@ class MainActivity : Activity() {
                 }
                 isProvisioningVpn = false
             }
+            pushChannelGateInfo()
             handler.post { onComplete(ok) }
         }.start()
     }
@@ -591,14 +683,32 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isGateBlockedLocally(): Boolean {
+        val info = readChannelGateJson()
+        return info.optBoolean("gateRequired", false)
+    }
+
     private fun startVpn() {
         if (!hasSavedVpnKey() || Sln1VpnService.status == "NO_KEY") {
             pushStatus("CONNECTING")
             provisionFreeVpnKey { ok ->
-                if (ok && hasSavedVpnKey()) {
+                if (!ok || !hasSavedVpnKey()) {
+                    pushStatus("ERROR")
+                } else if (isGateBlockedLocally()) {
+                    pushStatus("GATE_REQUIRED")
+                } else {
+                    launchVpnService()
+                }
+            }
+            return
+        }
+        if (isGateBlockedLocally()) {
+            pushStatus("CONNECTING")
+            fetchChannelGateStatus { info ->
+                if (info != null && !info.optBoolean("gateRequired", false)) {
                     launchVpnService()
                 } else {
-                    pushStatus("ERROR")
+                    pushStatus("GATE_REQUIRED")
                 }
             }
             return
@@ -724,6 +834,38 @@ class MainActivity : Activity() {
         fun promptVpnKey() {
             if (!hasSavedVpnKey()) {
                 provisionFreeVpnKey { }
+            } else {
+                fetchChannelGateStatus { }
+            }
+        }
+
+        @JavascriptInterface
+        fun getChannelGateInfo(): String = readChannelGateJson().toString()
+
+        @JavascriptInterface
+        fun refreshChannelGate() {
+            if (!hasSavedVpnKey()) {
+                provisionFreeVpnKey { }
+            } else {
+                fetchChannelGateStatus { }
+            }
+        }
+
+        @JavascriptInterface
+        fun openExternalUrl(rawUrl: String): Boolean {
+            val cleaned = rawUrl.trim()
+            if (!cleaned.startsWith("https://")) return false
+            return try {
+                val uri = Uri.parse(cleaned)
+                val host = uri.host?.lowercase().orEmpty()
+                if (host != "t.me" && host != "telegram.me") return false
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                true
+            } catch (_: Throwable) {
+                false
             }
         }
     }

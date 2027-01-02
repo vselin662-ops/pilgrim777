@@ -79,7 +79,15 @@ bool recv_exact_poll(int fd, uint8_t* dst, std::size_t len, int timeout_ms) {
   return true;
 }
 
+void set_nonblock_best_effort(int fd) {
+  const int flags = ::fcntl(fd, F_GETFL, 0);
+  if (flags >= 0 && (flags & O_NONBLOCK) == 0) {
+    (void)::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+  }
+}
+
 void tunnel_loop_udp(int sock_fd, int tun_fd, sockaddr_in srv_sa) {
+  set_nonblock_best_effort(tun_fd);
   std::vector<uint8_t> buf(4096);
   uint64_t last_ka = now_epoch();
 
@@ -96,9 +104,7 @@ void tunnel_loop_udp(int sock_fd, int tun_fd, sockaddr_in srv_sa) {
     if (pr <= 0) continue;
 
     if (pfds[1].revents & POLLIN) {
-      struct pollfd tp{tun_fd, POLLIN, 0};
-      for (int batch = 0; batch < 16; ++batch) {
-        if (batch > 0 && ::poll(&tp, 1, 0) <= 0) break;
+      for (int batch = 0; batch < 64; ++batch) {
         const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
         if (n <= 0) break;
         if (g_session && g_session->is_established()) {
@@ -111,7 +117,7 @@ void tunnel_loop_udp(int sock_fd, int tun_fd, sockaddr_in srv_sa) {
     }
 
     if (pfds[0].revents & POLLIN) {
-      for (int batch = 0; batch < 32; ++batch) {
+      for (int batch = 0; batch < 128; ++batch) {
         const ssize_t n = ::recvfrom(sock_fd, buf.data(), buf.size(),
                                      batch == 0 ? 0 : MSG_DONTWAIT, nullptr, nullptr);
         if (n <= 0) break;
@@ -135,7 +141,13 @@ void tunnel_loop_udp(int sock_fd, int tun_fd, sockaddr_in srv_sa) {
 }
 
 void tunnel_loop_split_tcp(int sock_fd, int tun_fd) {
-  std::vector<uint8_t> buf(16384);
+  set_nonblock_best_effort(tun_fd);
+  std::vector<uint8_t> tun_buf(4096);
+  // 64KB stream buffer parses full video bursts in memory without 3x poll() syscalls per packet
+  std::vector<uint8_t> rx_buf;
+  rx_buf.reserve(65536);
+  std::size_t rx_off = 0;
+  std::vector<uint8_t> tmp(32768);
   uint64_t last_ka = now_epoch();
 
   while (g_running.load()) {
@@ -151,14 +163,12 @@ void tunnel_loop_split_tcp(int sock_fd, int tun_fd) {
 
     if (pfds[1].revents & POLLIN) {
       bool send_ok = true;
-      struct pollfd tp{tun_fd, POLLIN, 0};
-      for (int batch = 0; batch < 16; ++batch) {
-        if (batch > 0 && ::poll(&tp, 1, 0) <= 0) break;
-        const ssize_t n = ::read(tun_fd, buf.data(), buf.size());
+      for (int batch = 0; batch < 64; ++batch) {
+        const ssize_t n = ::read(tun_fd, tun_buf.data(), tun_buf.size());
         if (n <= 0) break;
         if (g_session && g_session->is_established()) {
           const auto pkt = g_session->seal_outbound_ip(
-              std::span<const uint8_t>(buf.data(), static_cast<std::size_t>(n)));
+              std::span<const uint8_t>(tun_buf.data(), static_cast<std::size_t>(n)));
           if (!send_split_frame(sock_fd, pkt)) {
             send_ok = false;
             break;
@@ -170,33 +180,55 @@ void tunnel_loop_split_tcp(int sock_fd, int tun_fd) {
 
     if (pfds[0].revents & POLLIN) {
       bool recv_ok = true;
-      struct pollfd sp{sock_fd, POLLIN, 0};
-      for (int batch = 0; batch < 32; ++batch) {
-        if (batch > 0 && ::poll(&sp, 1, 0) <= 0) break;
-        uint8_t hdr[2]{};
-        if (!recv_exact_poll(sock_fd, hdr, 2, 3000)) {
+      for (int read_step = 0; read_step < 4; ++read_step) {
+        const ssize_t r = ::recv(sock_fd, tmp.data(), tmp.size(),
+                                 read_step == 0 ? 0 : MSG_DONTWAIT);
+        if (r > 0) {
+          rx_buf.insert(rx_buf.end(), tmp.data(), tmp.data() + r);
+          if (rx_buf.size() - rx_off > 262144) {
+            recv_ok = false;
+            break;
+          }
+        } else if (r == 0) {
+          recv_ok = false;
+          break;
+        } else {
+          if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+            recv_ok = false;
+          }
+          break;
+        }
+      }
+      if (!recv_ok) break;
+
+      while (rx_buf.size() - rx_off >= 2) {
+        const uint16_t sz = (uint16_t(rx_buf[rx_off]) << 8) | uint16_t(rx_buf[rx_off + 1]);
+        if (sz == 0 || sz > 16384) {
           recv_ok = false;
           break;
         }
-        const uint16_t sz = (uint16_t(hdr[0]) << 8) | uint16_t(hdr[1]);
-        if (sz == 0 || sz > buf.size()) {
-          recv_ok = false;
-          break;
-        }
-        if (!recv_exact_poll(sock_fd, buf.data(), sz, 3000)) {
-          recv_ok = false;
+        if (rx_buf.size() - rx_off < static_cast<std::size_t>(2 + sz)) {
           break;
         }
         if (g_session) {
           sln3::wire::DecodedPacket decoded;
-          if (g_session->open_inbound(std::span<const uint8_t>(buf.data(), sz), decoded)) {
+          if (g_session->open_inbound(
+                  std::span<const uint8_t>(rx_buf.data() + rx_off + 2, sz), decoded)) {
             if (decoded.type == sln3::wire::PacketType::TunnelData && !decoded.payload.empty()) {
               (void)::write(tun_fd, decoded.payload.data(), decoded.payload.size());
             }
           }
         }
+        rx_off += static_cast<std::size_t>(2 + sz);
       }
       if (!recv_ok) break;
+      if (rx_off == rx_buf.size()) {
+        rx_buf.clear();
+        rx_off = 0;
+      } else if (rx_off >= 32768) {
+        rx_buf.erase(rx_buf.begin(), rx_buf.begin() + static_cast<std::ptrdiff_t>(rx_off));
+        rx_off = 0;
+      }
     }
   }
 }

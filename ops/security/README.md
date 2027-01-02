@@ -1,30 +1,41 @@
-# Piligrim Active Defense (Canary + Decoy + Fail2Ban)
+# Piligrim Active Defense (Canary + Tarpit + «ИИСУС ЖИВ» Decoy + Fail2Ban)
 
-Законная активная оборона без взлома чужих машин и без риска для собственного сервера:
-- Приманки и Canary-маршруты возвращают быстрый `HTTP 404` с вашей точной иконкой «ИИСУС ЖИВ».
-- Любое попадание в Canary-ловушку (`/admin/export-keys`, `/internal/secrets`, `/api/v1/admin/tokens`, `/vpn/master.key` и др.) и каждые 10 повторов скана с одного IP отправляют оповещение в Telegram (с защитой от спама: не чаще 1 раза в 10 мин на IP и 12 в час глобально).
-- Обезличенные строки пишутся в `PILIGRIM_SECURITY_LOG` (например, `/var/log/piligrim-security.log`) и `nginx/piligrim-decoy.log` для автоматического бана по HTTP/HTTPS через `fail2ban` (SSH и VPN-порты не затрагиваются).
+Законная активная оборона против автоматических сканеров и ИИ-ботов (включая сценарии класса *Artex*) без взлома чужих машин и без риска само-DoS:
+- Все Canary-ловушки (`/admin/export-keys`, `/internal/secrets`, `/vpn/master.key`, `/aws/credentials`, `/metrics` и др.), скрытые файлы (`.env`, `.git`) и типовые пути сканирования отдают **`HTTP 404`** с вашей точной картинкой **«ИИСУС ЖИВ»** (`public/assets/jesus-alive-decoy.png` в HTML-ответе и `icon_braille.txt` / `banner.txt` для текстовых запросов).
+- Локальный ограниченный **tarpit** (`127.0.0.1:18089`, максимум 64 одновременных соединения, потолок 64 МБ ОЗУ и 15% CPU) медленно отдаёт приманку сканеру, тратя его время и потоки. При перегрузке или остановке `nginx` мгновенно отдаёт статический `404` с баннером.
+- Известные User-Agent автоматических сканеров сбрасываются сразу (`444`), не доходя до бэкенда.
+- Обезличенные события пишутся в `/var/log/piligrim-security.log` и `/var/log/nginx/piligrim-decoy.log` и банятся через `fail2ban` **только по портам HTTP/HTTPS** (`SSH` и VPN-порты `443/udp`, `8443/udp`, `8444/tcp` не затрагиваются):
+  - `piligrim-canary` — 1 попадание = бан `24ч` + оповещение в Telegram (не чаще 1 раза в 10 мин на IP и 10/час глобально).
+  - `piligrim-decoy` — 3 попадания за `10м` = бан `24ч`.
+  - `piligrim-burst` — 12 попаданий за `1м` = бан `48ч`.
 
-## Включение на VPS (после `git pull`)
+## Установка на VPS (одна команда после `git pull`)
 
 ```bash
-# 1. Создать файлы логов (если ещё нет)
-sudo touch /var/log/piligrim-security.log /var/log/nginx/piligrim-decoy.log
-sudo chmod 640 /var/log/piligrim-security.log /var/log/nginx/piligrim-decoy.log
+cd /root/pilgrim777 && git pull
+sudo bash ops/security/install_shield.sh
+```
 
-# 2. Установить фильтры и джейлы fail2ban
-sudo cp ops/security/fail2ban/piligrim-decoy.conf /etc/fail2ban/filter.d/
-sudo cp ops/security/fail2ban/piligrim-canary.conf /etc/fail2ban/filter.d/
-sudo cp ops/security/fail2ban/piligrim-decoy.local /etc/fail2ban/jail.d/
+Если в `/etc/nginx/sites-enabled/` ещё не подключён сниппет, добавьте внутрь блока `server { listen 443 ssl ... }`:
 
-# 3. Задать в окружении сервиса (не в git!):
-#    PILIGRIM_SECURITY_LOG=/var/log/piligrim-security.log
-#    TELEGRAM_BOT_TOKEN=<ваш_токен>
-#    TELEGRAM_CHAT_ID=<ваш_chat_id>
+```nginx
+include /etc/nginx/snippets/piligrim-decoy.conf;
+```
 
-# 4. Подключить ops/security/decoy-nginx-snippet.conf в server{} и перезагрузить
+И примените:
+
+```bash
 sudo nginx -t && sudo systemctl reload nginx
-sudo systemctl restart fail2ban
-sudo fail2ban-client status piligrim-decoy
-sudo fail2ban-client status piligrim-canary
+```
+
+Опционально для Telegram-оповещений о Canary-ловушках задайте в `/etc/piligrim/ops.env` (не в git!):
+```env
+TELEGRAM_BOT_TOKEN=<ваш_токен>
+TELEGRAM_CHAT_ID=<ваш_chat_id>
+```
+
+Проверка:
+```bash
+sudo systemctl status piligrim-tarpit --no-pager
+sudo fail2ban-client status piligrim-canary piligrim-decoy piligrim-burst
 ```

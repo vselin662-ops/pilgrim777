@@ -64,12 +64,20 @@ cat >/etc/sysctl.d/99-sln3-v3.conf <<'SYSCTL'
 net.ipv4.ip_forward = 1
 net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr
-net.core.rmem_max = 8388608
-net.core.wmem_max = 8388608
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
 net.core.rmem_default = 1048576
 net.core.wmem_default = 1048576
+net.core.somaxconn = 4096
+net.core.netdev_max_backlog = 8192
+net.ipv4.tcp_rmem = 4096 131072 16777216
+net.ipv4.tcp_wmem = 4096 131072 16777216
+net.ipv4.tcp_mtu_probing = 1
+net.ipv4.tcp_fastopen = 3
 SYSCTL
 sysctl --system >/dev/null
+# Raise conntrack ceiling if nf_conntrack module is loaded (1000 users ~= 50k-100k flows)
+sysctl -w net.netfilter.nf_conntrack_max=262144 >/dev/null 2>&1 || true
 
 mkdir -p "$CONF_DIR"
 chmod 700 "$CONF_DIR"
@@ -110,20 +118,24 @@ else
 #!/usr/bin/env bash
 set -e
 ip tuntap add dev sln3tun0 mode tun 2>/dev/null || true
-ip addr replace 10.93.0.1/24 dev sln3tun0
-ip link set dev sln3tun0 mtu 1280 up
+ip addr replace 10.93.0.1/20 dev sln3tun0
+# 1240 inner MTU keeps outer encrypted UDP packets <=1315B (avoids LTE/PPPoE fragmentation drops)
+ip link set dev sln3tun0 mtu 1240 up
 if [ -n "$WAN_IF" ]; then
-  iptables -t nat -C POSTROUTING -s 10.93.0.0/24 -o "$WAN_IF" -j MASQUERADE 2>/dev/null || \
-    iptables -t nat -A POSTROUTING -s 10.93.0.0/24 -o "$WAN_IF" -j MASQUERADE
+  iptables -t nat -C POSTROUTING -s 10.93.0.0/20 -o "$WAN_IF" -j MASQUERADE 2>/dev/null || \
+    iptables -t nat -A POSTROUTING -s 10.93.0.0/20 -o "$WAN_IF" -j MASQUERADE
+  # Force instant QUIC (UDP:443) -> HTTP/2 TCP+BBR fallback for YouTube/Instagram/TikTok (avoids UDP-in-UDP stalls)
+  iptables -C FORWARD -i sln3tun0 -o "$WAN_IF" -p udp --dport 443 -j REJECT --reject-with icmp-port-unreachable 2>/dev/null || \
+    iptables -I FORWARD 1 -i sln3tun0 -o "$WAN_IF" -p udp --dport 443 -j REJECT --reject-with icmp-port-unreachable
   iptables -C FORWARD -i sln3tun0 -o "$WAN_IF" -j ACCEPT 2>/dev/null || \
     iptables -A FORWARD -i sln3tun0 -o "$WAN_IF" -j ACCEPT
   iptables -C FORWARD -i "$WAN_IF" -o sln3tun0 -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
     iptables -A FORWARD -i "$WAN_IF" -o sln3tun0 -m state --state RELATED,ESTABLISHED -j ACCEPT
-  # TCP MSS clamping prevents Instagram/YouTube/Telegram TLS stalls on mobile LTE & Wi-Fi PMTU
-  iptables -t mangle -C FORWARD -i sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200 2>/dev/null || \
-    iptables -t mangle -A FORWARD -i sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200
-  iptables -t mangle -C FORWARD -o sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200 2>/dev/null || \
-    iptables -t mangle -A FORWARD -o sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1200
+  # TCP MSS clamping prevents TLS stalls on mobile LTE & Wi-Fi PMTU
+  iptables -t mangle -C FORWARD -i sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1180 2>/dev/null || \
+    iptables -t mangle -A FORWARD -i sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1180
+  iptables -t mangle -C FORWARD -o sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1180 2>/dev/null || \
+    iptables -t mangle -A FORWARD -o sln3tun0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1180
 fi
 NETUP
   chmod 0755 /usr/local/bin/sln3-net-up.sh
@@ -136,8 +148,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+RuntimeDirectory=sln3
+RuntimeDirectoryMode=0755
 ExecStartPre=/usr/local/bin/sln3-net-up.sh
-ExecStart=/usr/local/bin/sln3-server --role exit --udp-port ${UDP_PORT} --split-port ${SPLIT_PORT} --tun sln3tun0 --peers ${CONF_DIR}/peers.conf --decoy-host ${DECOY_HOST} --decoy-port ${DECOY_PORT}
+ExecStart=/usr/local/bin/sln3-server --role exit --udp-port ${UDP_PORT} --split-port ${SPLIT_PORT} --tun sln3tun0 --peers ${CONF_DIR}/peers.conf --stats-file /run/sln3/stats.json --decoy-host ${DECOY_HOST} --decoy-port ${DECOY_PORT}
 Restart=always
 RestartSec=2
 LimitNOFILE=65535

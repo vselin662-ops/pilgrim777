@@ -1,6 +1,7 @@
 import { makeId } from '../data/filmStudioConfig';
 import type { FilmProject, FilmShot } from '../types/filmStudio';
 import type { AppLanguage } from '../types/piligrim';
+import { computeShotTimings } from './timelineCommands';
 
 export interface ProjectQcFinding {
   id: string;
@@ -72,10 +73,22 @@ export function buildOmniReferencePrompt(
           midSec
         ).padStart(2, '0')}–00:${String(dur).padStart(2, '0')} завершение физического действия без морфинга`);
 
+  const cameraMeta: string[] = [];
+  if (shot.lensMm) cameraMeta.push(`${shot.lensMm}mm`);
+  if (shot.cameraHeight) cameraMeta.push(shot.cameraHeight);
+  if (shot.cameraRollDeg) cameraMeta.push(`Roll ${shot.cameraRollDeg}°`);
+  if (typeof shot.dynamicCamera === 'number' && shot.dynamicCamera > 0) {
+    cameraMeta.push(`Dynamic ${shot.dynamicCamera}%`);
+  }
+  if (shot.speedRate && shot.speedRate !== 1) cameraMeta.push(`Speed ${shot.speedRate}x`);
+  if (shot.colorGrade && shot.colorGrade !== 'natural') cameraMeta.push(`Grade ${shot.colorGrade}`);
+  if (shot.cutTransition && shot.cutTransition !== 'cut') cameraMeta.push(`Cut ${shot.cutTransition}`);
+
   return [
     `[${shot.recommendedModel || 'Seedance 2.6'} · ${modeTag} · ${project.aspectRatio} · ${
       project.resolution || '4K'
     } · ${dur}s]`,
+    cameraMeta.length ? `${isEn ? 'Camera & Cut' : 'Камера и монтаж'}: ${cameraMeta.join(' · ')}` : '',
     refs.length ? `${isEn ? 'Refs' : 'Якоря'}: ${refs.join(' + ')}` : '',
     shot.visualPrompt.trim() ? `${isEn ? 'Action' : 'Кадр'}: ${shot.visualPrompt.trim()}` : '',
     `${isEn ? 'Timecodes' : 'Таймкод'}: ${tc}`,
@@ -83,6 +96,32 @@ export function buildOmniReferencePrompt(
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+function formatSrtTimestamp(sec: number): string {
+  const safe = Math.max(0, sec);
+  const hh = Math.floor(safe / 3600);
+  const mm = Math.floor((safe % 3600) / 60);
+  const ss = Math.floor(safe % 60);
+  const ms = Math.round((safe - Math.floor(safe)) * 1000);
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+export function buildSubtitlesSrt(project: FilmProject): string {
+  const timed = computeShotTimings(project.shots);
+  const blocks: string[] = [];
+  let index = 1;
+  for (const item of timed) {
+    const line = item.shot.dialogue.trim();
+    if (!line) continue;
+    const speaker = project.characters.find((c) => c.id === item.shot.speakerId);
+    const prefix = speaker?.name ? `${speaker.name}: ` : '';
+    blocks.push(
+      `${index}\n${formatSrtTimestamp(item.startSec)} --> ${formatSrtTimestamp(item.endSec)}\n${prefix}${line}`
+    );
+    index += 1;
+  }
+  return blocks.join('\n\n') + (blocks.length ? '\n' : '');
 }
 
 /**
@@ -125,6 +164,14 @@ export function buildOpenTimelineIOJson(project: FilmProject): string {
           recommendedModel: shot.recommendedModel ?? 'Seedance 2.6',
           plan: shot.plan,
           cameraMove: shot.cameraMove,
+          cameraHeight: shot.cameraHeight ?? 'eye',
+          lensMm: shot.lensMm ?? 35,
+          cameraRollDeg: shot.cameraRollDeg ?? 0,
+          dynamicCamera: shot.dynamicCamera ?? 0,
+          speedRate: shot.speedRate ?? 1,
+          cutTransition: shot.cutTransition ?? 'cut',
+          colorGrade: shot.colorGrade ?? 'natural',
+          approved: Boolean(shot.approved),
           speaker: speaker?.name ?? '',
           visualPrompt: shot.visualPrompt,
           omniTimecode: shot.omniTimecode ?? '',

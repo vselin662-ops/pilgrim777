@@ -726,19 +726,58 @@ Nonce12 make_counter_nonce(uint32_t direction_salt, uint64_t counter) noexcept {
   return n;
 }
 
-std::array<uint8_t, kEpochTagLen> compute_epoch_tag(const Bytes32& psk,
-                                                    uint64_t epoch_bucket,
-                                                    std::span<const uint8_t> nonce16) noexcept {
-  std::vector<uint8_t> msg;
+EpochTagKey prepare_epoch_tag_key(const Bytes32& psk) noexcept {
+  std::array<uint8_t, 64> i_pad{};
+  std::array<uint8_t, 64> o_pad{};
+  for (std::size_t i = 0; i < 64; ++i) {
+    const uint8_t kb = (i < psk.size()) ? psk[i] : 0u;
+    i_pad[i] = kb ^ 0x36u;
+    o_pad[i] = kb ^ 0x5cu;
+  }
+  Sha256Ctx inner;
+  inner.compress(i_pad.data());
+  Sha256Ctx outer;
+  outer.compress(o_pad.data());
+  secure_zero(i_pad.data(), i_pad.size());
+  secure_zero(o_pad.data(), o_pad.size());
+  return EpochTagKey{inner.h, outer.h};
+}
+
+std::array<uint8_t, kEpochTagLen> compute_epoch_tag_fast(const EpochTagKey& key,
+                                                         uint64_t epoch_bucket,
+                                                         std::span<const uint8_t> nonce16) noexcept {
   static constexpr char kLabel[] = "SLN3-EPOCH";
-  msg.reserve(10 + 8 + nonce16.size());
-  msg.insert(msg.end(), kLabel, kLabel + 10);
-  for (int i = 7; i >= 0; --i) msg.push_back(uint8_t((epoch_bucket >> (i * 8)) & 0xffu));
-  msg.insert(msg.end(), nonce16.begin(), nonce16.end());
-  const Bytes32 mac = hmac_sha256(psk, msg);
+  const std::size_t n_len = nonce16.size() <= 32 ? nonce16.size() : 32;
+  uint8_t msg[10 + 8 + 32];
+  std::memcpy(msg, kLabel, 10);
+  for (int i = 0; i < 8; ++i) {
+    msg[10 + i] = uint8_t((epoch_bucket >> ((7 - i) * 8)) & 0xffu);
+  }
+  if (n_len > 0) {
+    std::memcpy(msg + 18, nonce16.data(), n_len);
+  }
+
+  Sha256Ctx inner;
+  inner.h = key.inner_h;
+  inner.total_bits = 512u; // 64-byte i_pad already compressed
+  inner.update(std::span<const uint8_t>(msg, 18 + n_len));
+  const Bytes32 inner_hash = inner.final();
+
+  Sha256Ctx outer;
+  outer.h = key.outer_h;
+  outer.total_bits = 512u; // 64-byte o_pad already compressed
+  outer.update(inner_hash);
+  const Bytes32 mac = outer.final();
+
   std::array<uint8_t, kEpochTagLen> tag{};
   std::memcpy(tag.data(), mac.data(), kEpochTagLen);
   return tag;
+}
+
+std::array<uint8_t, kEpochTagLen> compute_epoch_tag(const Bytes32& psk,
+                                                    uint64_t epoch_bucket,
+                                                    std::span<const uint8_t> nonce16) noexcept {
+  return compute_epoch_tag_fast(prepare_epoch_tag_key(psk), epoch_bucket, nonce16);
 }
 
 bool pq_is_available() noexcept {

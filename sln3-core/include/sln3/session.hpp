@@ -41,7 +41,7 @@ struct ServerConfig {
   uint16_t udp_port = 9443;
   uint16_t split_tcp_port = 8444; // Anti-16KB HTTP/2 Split-Stream listener
   std::string tun_name = "sln3tun0";
-  std::string tun_cidr = "10.93.0.1/24";
+  std::string tun_cidr = "10.93.0.1/20";
   uint16_t mtu = 1280;
   uint16_t pad_min = 0;
   uint16_t pad_max = 16;
@@ -51,7 +51,10 @@ struct ServerConfig {
   std::string decoy_upstream_ip = "127.0.0.1";
   uint16_t decoy_upstream_port = 80;
   uint64_t session_timeout_sec = 300;
-  std::size_t max_sessions = 256;
+  std::size_t max_sessions = 2048;
+  // UDP handshake flood guard (never affects established O(1) active sessions)
+  uint32_t max_failed_scans_per_sec_global = 24;
+  uint32_t max_failed_scans_per_ip_10s = 6;
 };
 
 // Pure protocol router / session table (independent of raw OS sockets for easy unit testing + embedding)
@@ -63,6 +66,18 @@ class SessionRouter {
   bool remove_peer(uint32_t client_id);
   std::size_t peer_count() const;
   std::size_t active_session_count() const;
+
+  struct SessionStats {
+    std::size_t active_sessions = 0;
+    std::size_t peak_sessions = 0;
+    std::size_t total_peers = 0;
+    std::size_t max_sessions = 0;
+    uint64_t total_bytes_in = 0;
+    uint64_t total_bytes_out = 0;
+    uint64_t total_roams = 0;
+    uint64_t blocked_probes = 0;
+  };
+  SessionStats stats() const;
 
   // Processes an inbound UDP or unwrapped TCP/TURN datagram from `peer_addr_key`.
   // Returns:
@@ -95,11 +110,29 @@ class SessionRouter {
   ServerConfig cfg_;
   mutable std::mutex mu_;
   std::unordered_map<uint32_t, PeerCredential> peers_;
+  std::unordered_map<uint32_t, crypto::EpochTagKey> peer_tag_keys_;
   std::unordered_map<uint64_t, ActiveSession> sessions_by_id_;
+  std::unordered_map<uint64_t, uint64_t> masked_sid_to_session_;
   std::unordered_map<uint32_t, uint64_t> vip_to_session_;
-  uint32_t next_vip_offset_ = 2; // 10.93.0.2..254
+  uint32_t next_vip_offset_ = 2; // 10.93.0.2..10.93.15.254 (/20 = 4093 usable IPs)
+  std::size_t peak_sessions_ = 0;
+  uint64_t total_bytes_in_ = 0;
+  uint64_t total_bytes_out_ = 0;
+  uint64_t total_roams_ = 0;
+  uint64_t blocked_probes_ = 0;
+
+  // Lightweight flood limiter for unknown handshake probes (keyed by IP without port)
+  struct IpProbeWindow {
+    uint64_t window_start = 0;
+    uint32_t failed_count = 0;
+  };
+  uint64_t global_probe_sec_ = 0;
+  uint32_t global_probe_count_ = 0;
+  std::unordered_map<std::string, IpProbeWindow> ip_probe_windows_;
 
   uint32_t allocate_vip_be_locked(uint32_t hint_host_order);
+  bool allow_handshake_scan_locked(const std::string& peer_addr_key, uint64_t now_epoch_sec);
+  void record_failed_probe_locked(const std::string& peer_addr_key, uint64_t now_epoch_sec);
 };
 
 }  // namespace sln3::server

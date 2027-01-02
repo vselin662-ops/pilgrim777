@@ -3,8 +3,10 @@
 # ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 #            ИИСУС ЖИВ!
 #  Секретов здесь нет. Доброго пути.
+import asyncio
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -14,7 +16,7 @@ import time
 import uuid
 import sqlite3
 from urllib.parse import urlparse
-from aiohttp import web
+from aiohttp import ClientSession, ClientTimeout, web
 
 try:
     from security_banner import (
@@ -142,12 +144,28 @@ CREATE TABLE IF NOT EXISTS free_vpn_peers (
     token_hash TEXT NOT NULL,
     client_id INTEGER UNIQUE NOT NULL,
     key_hex TEXT NOT NULL,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    is_founder INTEGER DEFAULT 0,
+    founder_rank INTEGER DEFAULT 0,
+    channel_verified INTEGER DEFAULT 0,
+    tg_user_id TEXT DEFAULT '',
+    verified_at INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS tg_bind_codes (
+    code TEXT PRIMARY KEY,
+    uid TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used INTEGER DEFAULT 0
 );
 """)
 for col_sql in (
     "ALTER TABLE users ADD COLUMN handle TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN phone_hash TEXT DEFAULT ''",
+    "ALTER TABLE free_vpn_peers ADD COLUMN is_founder INTEGER DEFAULT 0",
+    "ALTER TABLE free_vpn_peers ADD COLUMN founder_rank INTEGER DEFAULT 0",
+    "ALTER TABLE free_vpn_peers ADD COLUMN channel_verified INTEGER DEFAULT 0",
+    "ALTER TABLE free_vpn_peers ADD COLUMN tg_user_id TEXT DEFAULT ''",
+    "ALTER TABLE free_vpn_peers ADD COLUMN verified_at INTEGER DEFAULT 0",
 ):
     try:
         conn.execute(col_sql)
@@ -924,8 +942,194 @@ VPN_PROVISION_LOCK = threading.Lock()
 SLN3_PEERS_FILE = os.environ.get("SLN3_PEERS_FILE", "/etc/sln3/peers.conf").strip() or "/etc/sln3/peers.conf"
 SLN3_PUBLIC_HOST = os.environ.get("SLN3_PUBLIC_HOST", "37.18.102.64").strip() or "37.18.102.64"
 SLN3_FREE_ID_BASE = max(100, int(os.environ.get("SLN3_FREE_ID_BASE", "100") or "100"))
-SLN3_MAX_FREE_PEERS = max(1, min(250, int(os.environ.get("SLN3_MAX_FREE_PEERS", "250") or "250")))
+SLN3_MAX_FREE_PEERS = max(1, min(2000, int(os.environ.get("SLN3_MAX_FREE_PEERS", "1000") or "1000")))
 SLN3_PID_FILE = os.environ.get("SLN3_PID_FILE", "").strip()
+
+TG_FOUNDER_LIMIT = max(1, min(500, int(os.environ.get("TG_FOUNDER_LIMIT", "50") or "50")))
+TG_GATE_ENABLED = os.environ.get("TG_GATE_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on")
+TG_BOT_TOKEN = (os.environ.get("TELEGRAM_BOT_TOKEN", "") or os.environ.get("TG_BOT_TOKEN", "")).strip()
+TG_REQUIRED_CHAT_ID = os.environ.get("TG_REQUIRED_CHAT_ID", "").strip()
+TG_CHANNEL_URL_RAW = os.environ.get("TG_CHANNEL_URL", "").strip()
+TG_BOT_USERNAME_RAW = os.environ.get("TG_BOT_USERNAME", "").strip().lstrip("@")
+TG_GATE_POLLER_ENABLED = os.environ.get("TG_GATE_POLLER_ENABLED", "1").strip().lower() in ("1", "true", "yes", "on")
+TG_BIND_CODE_TTL_SEC = 900
+TG_MAX_DEVICES_PER_ACCOUNT = max(1, min(10, int(os.environ.get("TG_MAX_DEVICES_PER_ACCOUNT", "3") or "3")))
+TG_BOT_USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,64}$")
+TG_BIND_CODE_RE = re.compile(r"^[0-9a-f]{16}$")
+
+
+def _safe_tg_channel_url() -> str:
+    cleaned = sanitize_http_url(TG_CHANNEL_URL_RAW)
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    if parsed.scheme != "https":
+        return ""
+    host = (parsed.hostname or "").lower()
+    if host not in ("t.me", "telegram.me"):
+        return ""
+    return cleaned
+
+
+def _safe_tg_bot_username() -> str:
+    return TG_BOT_USERNAME_RAW if TG_BOT_USERNAME_RE.fullmatch(TG_BOT_USERNAME_RAW) else ""
+
+
+def _is_tg_gate_configured() -> bool:
+    return bool(
+        TG_GATE_ENABLED
+        and TG_BOT_TOKEN
+        and TG_REQUIRED_CHAT_ID
+        and _safe_tg_bot_username()
+        and _safe_tg_channel_url()
+    )
+
+
+def _backfill_founders() -> None:
+    """Idempotently mark the oldest TG_FOUNDER_LIMIT peers as permanent free founders."""
+    with VPN_PROVISION_LOCK:
+        row = conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(founder_rank), 0) FROM free_vpn_peers WHERE is_founder = 1"
+        ).fetchone()
+        existing_founders = int(row[0]) if row else 0
+        max_rank = int(row[1]) if row else 0
+        remaining = TG_FOUNDER_LIMIT - existing_founders
+        if remaining <= 0:
+            return
+        candidates = conn.execute(
+            "SELECT uid FROM free_vpn_peers WHERE is_founder = 0 AND founder_rank = 0 "
+            "ORDER BY created_at ASC, client_id ASC LIMIT ?",
+            (remaining,),
+        ).fetchall()
+        if not candidates:
+            return
+        next_rank = max_rank
+        for (peer_uid,) in candidates:
+            next_rank += 1
+            conn.execute(
+                "UPDATE free_vpn_peers SET is_founder = 1, founder_rank = ? WHERE uid = ?",
+                (next_rank, peer_uid),
+            )
+        conn.commit()
+
+
+_backfill_founders()
+
+
+def _peer_gate_payload(uid: str) -> dict:
+    row = conn.execute(
+        "SELECT is_founder, founder_rank, channel_verified FROM free_vpn_peers WHERE uid = ?",
+        (uid,),
+    ).fetchone()
+    is_founder = bool(row[0]) if row else False
+    founder_rank = int(row[1]) if row else 0
+    verified = bool(row[2]) if row else False
+    gate_enabled = _is_tg_gate_configured()
+    gate_required = bool(gate_enabled and not is_founder and not verified)
+    return {
+        "gateEnabled": gate_enabled,
+        "isFounder": is_founder,
+        "founderRank": founder_rank,
+        "founderLimit": TG_FOUNDER_LIMIT,
+        "verified": verified,
+        "channelVerified": verified,
+        "gateRequired": gate_required,
+        "channelUrl": _safe_tg_channel_url() if gate_enabled else "",
+        "botUsername": _safe_tg_bot_username() if gate_enabled else "",
+    }
+
+TG_FOUNDER_LIMIT = max(1, min(500, int(os.environ.get("TG_FOUNDER_LIMIT", "50") or "50")))
+TG_GATE_ENABLED = os.environ.get("TG_GATE_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on")
+TG_BOT_TOKEN = (os.environ.get("TELEGRAM_BOT_TOKEN", "") or os.environ.get("TG_BOT_TOKEN", "")).strip()
+TG_REQUIRED_CHAT_ID = os.environ.get("TG_REQUIRED_CHAT_ID", "").strip()
+TG_CHANNEL_URL_RAW = os.environ.get("TG_CHANNEL_URL", "").strip()
+TG_BOT_USERNAME_RAW = os.environ.get("TG_BOT_USERNAME", "").strip().lstrip("@")
+TG_GATE_POLLER_ENABLED = os.environ.get("TG_GATE_POLLER_ENABLED", "1").strip().lower() in ("1", "true", "yes", "on")
+TG_BIND_CODE_TTL_SEC = 900
+TG_MAX_DEVICES_PER_ACCOUNT = max(1, min(10, int(os.environ.get("TG_MAX_DEVICES_PER_ACCOUNT", "3") or "3")))
+TG_BOT_USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,64}$")
+TG_BIND_CODE_RE = re.compile(r"^[0-9a-f]{16}$")
+
+
+def _safe_tg_channel_url() -> str:
+    cleaned = sanitize_http_url(TG_CHANNEL_URL_RAW)
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    if parsed.scheme != "https":
+        return ""
+    host = (parsed.hostname or "").lower()
+    if host not in ("t.me", "telegram.me"):
+        return ""
+    return cleaned
+
+
+def _safe_tg_bot_username() -> str:
+    return TG_BOT_USERNAME_RAW if TG_BOT_USERNAME_RE.fullmatch(TG_BOT_USERNAME_RAW) else ""
+
+
+def _is_tg_gate_configured() -> bool:
+    return bool(
+        TG_GATE_ENABLED
+        and TG_BOT_TOKEN
+        and TG_REQUIRED_CHAT_ID
+        and _safe_tg_bot_username()
+        and _safe_tg_channel_url()
+    )
+
+
+def _backfill_founders() -> None:
+    """Idempotently mark the oldest TG_FOUNDER_LIMIT peers as permanent free founders."""
+    with VPN_PROVISION_LOCK:
+        row = conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(founder_rank), 0) FROM free_vpn_peers WHERE is_founder = 1"
+        ).fetchone()
+        existing_founders = int(row[0]) if row else 0
+        max_rank = int(row[1]) if row else 0
+        remaining = TG_FOUNDER_LIMIT - existing_founders
+        if remaining <= 0:
+            return
+        candidates = conn.execute(
+            "SELECT uid FROM free_vpn_peers WHERE is_founder = 0 AND founder_rank = 0 "
+            "ORDER BY created_at ASC, client_id ASC LIMIT ?",
+            (remaining,),
+        ).fetchall()
+        if not candidates:
+            return
+        next_rank = max_rank
+        for (peer_uid,) in candidates:
+            next_rank += 1
+            conn.execute(
+                "UPDATE free_vpn_peers SET is_founder = 1, founder_rank = ? WHERE uid = ?",
+                (next_rank, peer_uid),
+            )
+        conn.commit()
+
+
+_backfill_founders()
+
+
+def _peer_gate_payload(uid: str) -> dict:
+    row = conn.execute(
+        "SELECT is_founder, founder_rank, channel_verified FROM free_vpn_peers WHERE uid = ?",
+        (uid,),
+    ).fetchone()
+    is_founder = bool(row[0]) if row else False
+    founder_rank = int(row[1]) if row else 0
+    verified = bool(row[2]) if row else False
+    gate_enabled = _is_tg_gate_configured()
+    gate_required = bool(gate_enabled and not is_founder and not verified)
+    return {
+        "gateEnabled": gate_enabled,
+        "isFounder": is_founder,
+        "founderRank": founder_rank,
+        "founderLimit": TG_FOUNDER_LIMIT,
+        "verified": verified,
+        "channelVerified": verified,
+        "gateRequired": gate_required,
+        "channelUrl": _safe_tg_channel_url() if gate_enabled else "",
+        "botUsername": _safe_tg_bot_username() if gate_enabled else "",
+    }
 
 
 def _upsert_sln3_peer_file(client_id: int, key_hex: str) -> None:
@@ -982,15 +1186,57 @@ def _read_used_peer_ids() -> set:
     return used
 
 
+SLN3_STATS_FILE = os.environ.get("SLN3_STATS_FILE", "/run/sln3/stats.json").strip() or "/run/sln3/stats.json"
+
+
 async def vpn_free_status(req):
+    now_ts = int(time.time())
     row = conn.execute("SELECT COUNT(*) FROM free_vpn_peers").fetchone()
     used_free = int(row[0]) if row else 0
+    row_24h = conn.execute(
+        "SELECT COUNT(*) FROM free_vpn_peers WHERE created_at >= ?",
+        (now_ts - 86400,),
+    ).fetchone()
+    row_7d = conn.execute(
+        "SELECT COUNT(*) FROM free_vpn_peers WHERE created_at >= ?",
+        (now_ts - 7 * 86400,),
+    ).fetchone()
+    row_founders = conn.execute("SELECT COUNT(*) FROM free_vpn_peers WHERE is_founder = 1").fetchone()
+    founders_used = int(row_founders[0]) if row_founders else 0
+    row_verified = conn.execute("SELECT COUNT(*) FROM free_vpn_peers WHERE channel_verified = 1").fetchone()
+    verified_count = int(row_verified[0]) if row_verified else 0
+    live = {}
+    if SLN3_STATS_FILE and os.path.isfile(SLN3_STATS_FILE):
+        try:
+            with open(SLN3_STATS_FILE, "r", encoding="utf-8") as fh:
+                parsed = json.load(fh)
+                if isinstance(parsed, dict):
+                    live = parsed
+        except Exception:
+            live = {}
+    bytes_in = int(live.get("bytes_in", 0) or 0)
+    bytes_out = int(live.get("bytes_out", 0) or 0)
     return web.json_response({
         "ok": True,
         "freeMode": True,
         "maxPeers": SLN3_MAX_FREE_PEERS,
         "usedPeers": used_free,
         "availableSlots": max(0, SLN3_MAX_FREE_PEERS - used_free),
+        "newLast24h": int(row_24h[0]) if row_24h else 0,
+        "newLast7d": int(row_7d[0]) if row_7d else 0,
+        "foundersLimit": TG_FOUNDER_LIMIT,
+        "foundersUsed": founders_used,
+        "foundersRemaining": max(0, TG_FOUNDER_LIMIT - founders_used),
+        "gateEnabled": _is_tg_gate_configured(),
+        "channelVerifiedCount": verified_count,
+        "activeNow": int(live["active_sessions"]) if "active_sessions" in live else None,
+        "peakActive": int(live["peak_sessions"]) if "peak_sessions" in live else None,
+        "tcpActive": int(live["tcp_active"]) if "tcp_active" in live else None,
+        "maxSessions": int(live["max_sessions"]) if "max_sessions" in live else None,
+        "roams": int(live["roams"]) if "roams" in live else None,
+        "bytesInMB": round(bytes_in / (1024.0 * 1024.0), 2) if live else None,
+        "bytesOutMB": round(bytes_out / (1024.0 * 1024.0), 2) if live else None,
+        "statsUpdatedAt": int(live["updated_at"]) if "updated_at" in live else None,
     })
 
 
@@ -1036,27 +1282,306 @@ async def vpn_free_provision(req):
             except OSError as exc:
                 print(f"[VPN_PROVISION] cannot write {SLN3_PEERS_FILE}: {exc}", flush=True)
                 return web.json_response({"ok": False, "error": "provision_unavailable"}, status=503)
+            founder_row = conn.execute(
+                "SELECT COUNT(*), COALESCE(MAX(founder_rank), 0) FROM free_vpn_peers WHERE is_founder = 1"
+            ).fetchone()
+            founders_now = int(founder_row[0]) if founder_row else 0
+            max_rank = int(founder_row[1]) if founder_row else 0
+            if founders_now < TG_FOUNDER_LIMIT:
+                is_founder_val, founder_rank_val = 1, max_rank + 1
+            else:
+                is_founder_val, founder_rank_val = 0, 0
             conn.execute(
-                "INSERT INTO free_vpn_peers(uid, token_hash, client_id, key_hex, created_at) VALUES (?, ?, ?, ?, ?)",
-                (uid, token_hash, cid, key_hex, int(time.time())),
+                "INSERT INTO free_vpn_peers("
+                "uid, token_hash, client_id, key_hex, created_at, is_founder, founder_rank, channel_verified, tg_user_id, verified_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 0)",
+                (uid, token_hash, cid, key_hex, int(time.time()), is_founder_val, founder_rank_val),
             )
             conn.commit()
+        gate_info = _peer_gate_payload(uid)
 
     cred = f"{cid}:{key_hex}"
-    return web.json_response({
+    resp_payload = {
         "ok": True,
         "endpoint": SLN3_PUBLIC_HOST,
         "clientId": cid,
         "credential": cred,
         "inviteCode": f"{SLN3_PUBLIC_HOST}|{cred}",
+    }
+    resp_payload.update(gate_info)
+    return web.json_response(resp_payload)
+
+
+def _issue_bind_code_for_uid(uid: str) -> str:
+    now_ts = int(time.time())
+    with VPN_PROVISION_LOCK:
+        conn.execute("DELETE FROM tg_bind_codes WHERE expires_at < ? OR (used = 1 AND expires_at < ?)", (now_ts, now_ts + 300))
+        existing = conn.execute(
+            "SELECT code FROM tg_bind_codes WHERE uid = ? AND used = 0 AND expires_at > ? ORDER BY expires_at DESC LIMIT 1",
+            (uid, now_ts + 60),
+        ).fetchone()
+        if existing and TG_BIND_CODE_RE.fullmatch(str(existing[0])):
+            conn.commit()
+            return str(existing[0])
+        code = secrets.token_hex(8)
+        conn.execute(
+            "INSERT INTO tg_bind_codes(code, uid, expires_at, used) VALUES (?, ?, ?, 0)",
+            (code, uid, now_ts + TG_BIND_CODE_TTL_SEC),
+        )
+        conn.commit()
+        return code
+
+
+async def vpn_channel_status(req):
+    if not check_rate_limit(req, "vpn_channel_status", 60, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    uid = str(req.query.get("uid", "")).strip()[:64]
+    if not uid or not re.fullmatch(r"[A-Za-z0-9_-]{6,64}", uid):
+        return web.json_response({"ok": False, "error": "invalid_uid"}, status=400)
+    ok, err = verify_or_bind_uid(req, uid)
+    if not ok:
+        return err
+    payload = {"ok": True}
+    payload.update(_peer_gate_payload(uid))
+    return web.json_response(payload)
+
+
+async def vpn_channel_challenge(req):
+    if not check_rate_limit(req, "vpn_channel_challenge", 30, 60):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    d = await read_json_object(req)
+    if d is None:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    uid = str(d.get("uid", "")).strip()[:64]
+    if not uid or not re.fullmatch(r"[A-Za-z0-9_-]{6,64}", uid):
+        return web.json_response({"ok": False, "error": "invalid_uid"}, status=400)
+    ok, err = verify_or_bind_uid(req, uid)
+    if not ok:
+        return err
+
+    gate_info = _peer_gate_payload(uid)
+    payload = {"ok": True}
+    payload.update(gate_info)
+    if not gate_info["gateRequired"]:
+        return web.json_response(payload)
+
+    peer_exists = conn.execute("SELECT 1 FROM free_vpn_peers WHERE uid = ?", (uid,)).fetchone()
+    if peer_exists is None:
+        payload["needsProvision"] = True
+        return web.json_response(payload)
+
+    code = _issue_bind_code_for_uid(uid)
+    bot_user = gate_info["botUsername"]
+    payload["bindCode"] = code
+    payload["botDeepLink"] = f"https://t.me/{bot_user}?start=bind_{code}" if bot_user else ""
+    return web.json_response(payload)
+
+
+def _complete_channel_verification(code: str, tg_user_id: str) -> str:
+    """Atomically consumes a valid bind code and unlocks the peer permanently.
+    Returns one of: 'verified', 'already_verified', 'expired', 'device_limit', 'missing_peer'.
+    """
+    if not TG_BIND_CODE_RE.fullmatch(code):
+        return "expired"
+    now_ts = int(time.time())
+    with VPN_PROVISION_LOCK:
+        row = conn.execute(
+            "SELECT uid, expires_at, used FROM tg_bind_codes WHERE code = ?",
+            (code,),
+        ).fetchone()
+        if row is None:
+            return "expired"
+        uid, expires_at, used = str(row[0]), int(row[1]), int(row[2])
+        if used or expires_at < now_ts:
+            return "expired"
+        peer = conn.execute(
+            "SELECT channel_verified, is_founder FROM free_vpn_peers WHERE uid = ?",
+            (uid,),
+        ).fetchone()
+        if peer is None:
+            return "missing_peer"
+        if bool(peer[0]) or bool(peer[1]):
+            conn.execute("UPDATE tg_bind_codes SET used = 1 WHERE code = ?", (code,))
+            conn.commit()
+            return "already_verified"
+        cnt_row = conn.execute(
+            "SELECT COUNT(*) FROM free_vpn_peers WHERE tg_user_id = ? AND channel_verified = 1",
+            (tg_user_id,),
+        ).fetchone()
+        if cnt_row and int(cnt_row[0]) >= TG_MAX_DEVICES_PER_ACCOUNT:
+            return "device_limit"
+        cur = conn.execute(
+            "UPDATE tg_bind_codes SET used = 1 WHERE code = ? AND used = 0",
+            (code,),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            return "expired"
+        conn.execute(
+            "UPDATE free_vpn_peers SET channel_verified = 1, tg_user_id = ?, verified_at = ? WHERE uid = ?",
+            (tg_user_id, now_ts, uid),
+        )
+        conn.commit()
+        return "verified"
+
+
+async def _tg_api_call(session: ClientSession, method: str, payload: dict):
+    url = f"https://api.telegram.org/bot{TG_BOT_TOKEN}/{method}"
+    try:
+        async with session.post(url, json=payload) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json()
+            return data if isinstance(data, dict) and data.get("ok") else None
+    except Exception:
+        return None
+
+
+async def _verify_tg_member_status(session: ClientSession, tg_user_id: int) -> bool:
+    data = await _tg_api_call(session, "getChatMember", {
+        "chat_id": TG_REQUIRED_CHAT_ID,
+        "user_id": tg_user_id,
+    })
+    if not data:
+        return False
+    res = data.get("result")
+    if not isinstance(res, dict):
+        return False
+    status = str(res.get("status", "")).lower()
+    if status in ("creator", "administrator", "member"):
+        return True
+    if status == "restricted" and bool(res.get("is_member", False)):
+        return True
+    return False
+
+
+async def _tg_send_reply(session: ClientSession, chat_id: int, text: str) -> None:
+    await _tg_api_call(session, "sendMessage", {
+        "chat_id": chat_id,
+        "text": text,
+        "disable_web_page_preview": False,
     })
 
 
+async def _tg_gate_poller_loop() -> None:
+    offset = 0
+    channel_url = _safe_tg_channel_url()
+    timeout = ClientTimeout(total=35)
+    print("[TG_GATE] poller started", flush=True)
+    async with ClientSession(timeout=timeout) as session:
+        while True:
+            try:
+                data = await _tg_api_call(session, "getUpdates", {
+                    "offset": offset,
+                    "timeout": 20,
+                    "allowed_updates": ["message"],
+                })
+                if not data:
+                    await asyncio.sleep(5)
+                    continue
+                updates = data.get("result") or []
+                for upd in updates:
+                    if not isinstance(upd, dict):
+                        continue
+                    upd_id = int(upd.get("update_id", 0) or 0)
+                    if upd_id >= offset:
+                        offset = upd_id + 1
+                    msg = upd.get("message")
+                    if not isinstance(msg, dict):
+                        continue
+                    chat = msg.get("chat") or {}
+                    from_user = msg.get("from") or {}
+                    if chat.get("type") != "private":
+                        continue
+                    tg_uid = from_user.get("id")
+                    chat_id = chat.get("id")
+                    text = str(msg.get("text") or "").strip()
+                    if not isinstance(tg_uid, int) or not isinstance(chat_id, int):
+                        continue
+                    if not text.startswith("/start"):
+                        continue
+                    parts = text.split(maxsplit=1)
+                    arg = parts[1].strip() if len(parts) > 1 else ""
+                    if not arg.startswith("bind_"):
+                        await _tg_send_reply(
+                            session,
+                            chat_id,
+                            f"Чтобы подтвердить доступ к Piligrim VPN, сначала подпишитесь на канал:\n{channel_url}\n\n"
+                            "Затем нажмите «2. Подтвердить в боте» прямо внутри приложения.",
+                        )
+                        continue
+                    code = arg[5:].strip().lower()
+                    if not TG_BIND_CODE_RE.fullmatch(code):
+                        await _tg_send_reply(
+                            session,
+                            chat_id,
+                            "Ссылка подтверждения устарела или неверна. Откройте приложение и нажмите «Подтвердить в боте» ещё раз.",
+                        )
+                        continue
+                    is_member = await _verify_tg_member_status(session, tg_uid)
+                    if not is_member:
+                        await _tg_send_reply(
+                            session,
+                            chat_id,
+                            f"Пока не вижу вашей подписки на канал.\n1) Подпишитесь: {channel_url}\n"
+                            "2) Вернитесь в приложение и снова нажмите «2. Подтвердить в боте».",
+                        )
+                        continue
+                    outcome = _complete_channel_verification(code, str(tg_uid))
+                    if outcome in ("verified", "already_verified"):
+                        await _tg_send_reply(
+                            session,
+                            chat_id,
+                            "Готово! Подписка подтверждена, доступ к Piligrim VPN открыт навсегда — больше эта проверка не появится.\n\n"
+                            f"Вернитесь в приложение и нажмите «Проверить». Ссылка на разовую поддержку серверов — в канале: {channel_url}",
+                        )
+                    elif outcome == "device_limit":
+                        await _tg_send_reply(
+                            session,
+                            chat_id,
+                            f"К этому Telegram-аккаунту уже привязано максимум устройств ({TG_MAX_DEVICES_PER_ACCOUNT}).",
+                        )
+                    else:
+                        await _tg_send_reply(
+                            session,
+                            chat_id,
+                            "Код подтверждения истёк. Откройте приложение и запросите новый.",
+                        )
+            except asyncio.CancelledError:
+                print("[TG_GATE] poller stopped", flush=True)
+                raise
+            except Exception as exc:
+                print(f"[TG_GATE] loop error: {type(exc).__name__}", flush=True)
+                await asyncio.sleep(5)
+
+
+async def _start_tg_gate_poller(app_inst):
+    if TG_GATE_ENABLED and not _is_tg_gate_configured():
+        print("[TG_GATE] WARNING: TG_GATE_ENABLED=1, but bot token/chat_id/url/username incomplete; gate stays open", flush=True)
+        return
+    if TG_GATE_POLLER_ENABLED and _is_tg_gate_configured():
+        app_inst["tg_gate_task"] = asyncio.create_task(_tg_gate_poller_loop())
+
+
+async def _stop_tg_gate_poller(app_inst):
+    task = app_inst.pop("tg_gate_task", None)
+    if task is not None:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 app = web.Application(client_max_size=MAX_MEDIA_BYTES + 1024 * 1024, middlewares=[cors_middleware])
+app.on_startup.append(_start_tg_gate_poller)
+app.on_cleanup.append(_stop_tg_gate_poller)
 app.router.add_get("/", index_page)
 app.router.add_get("/health", health)
 app.router.add_get("/vpn/free-status", vpn_free_status)
 app.router.add_post("/vpn/free-provision", vpn_free_provision)
+app.router.add_get("/vpn/channel-status", vpn_channel_status)
+app.router.add_post("/vpn/channel-challenge", vpn_channel_challenge)
 app.router.add_get("/ice", ice_config)
 app.router.add_post("/auth/register", register_device)
 app.router.add_post("/send", send_msg)

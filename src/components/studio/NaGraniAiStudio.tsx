@@ -4,8 +4,6 @@ import {
   ArrowRight,
   Camera,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Cpu,
   Download,
@@ -26,11 +24,13 @@ import {
 import {
   buildFilmBibleText,
   CAMERA_MOVE_LABELS,
+  createNextEpisodeProject,
   createProjectSkeleton,
   formatRuntimeSeconds,
   generateShotsForScene,
   generateStructuredActs,
   getAspectClass,
+  getColorGradeFilter,
   getStepsForMode,
   makeId,
   RESOLUTION_OPTIONS,
@@ -67,14 +67,21 @@ import {
   autoFixProjectQcDefects,
   buildOmniReferencePrompt,
   buildOpenTimelineIOJson,
+  buildSubtitlesSrt,
   runProjectQcInspector,
 } from '../../utils/cinemaExport';
+import {
+  buildMulticamVariant,
+  getEffectiveShotDuration,
+} from '../../utils/timelineCommands';
 import { readAndCompressImage } from '../../utils/imageResize';
 import { useVoiceDictation } from '../../utils/studioVoice';
 import { AiAggregatorHub } from './AiAggregatorHub';
+import { CutTimelineStudio } from './CutTimelineStudio';
 import { FrameToFramePanel } from './FrameToFramePanel';
 import { FilmCrewDirector } from './FilmCrewDirector';
 import { ReadyPackageImporter } from './ReadyPackageImporter';
+import { StagePrevisPanel } from './StagePrevisPanel';
 import { StepCoachPanel } from './StepCoachPanel';
 import { StudioDirectorHub } from './StudioDirectorHub';
 import { VirtualGpuModal } from './VirtualGpuModal';
@@ -130,6 +137,10 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
   const [gpuModalOpen, setGpuModalOpen] = useState(false);
   const [shotGpuFrameBusyId, setShotGpuFrameBusyId] = useState<string | null>(null);
   const [shotGpuVideoBusyId, setShotGpuVideoBusyId] = useState<string | null>(null);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const [storyboardPrevisOpen, setStoryboardPrevisOpen] = useState(false);
+  const [undoStack, setUndoStack] = useState<FilmProject[]>([]);
+  const [redoStack, setRedoStack] = useState<FilmProject[]>([]);
 
   useEffect(() => {
     try {
@@ -198,10 +209,74 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
   const totalShotSeconds = useMemo(
     () =>
       activeProject
-        ? activeProject.shots.reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0)
+        ? activeProject.shots.reduce((sum, s) => sum + getEffectiveShotDuration(s), 0)
         : 0,
     [activeProject]
   );
+
+  const handleApplyTimelineMutation = (nextProject: FilmProject, toastMessage?: string) => {
+    if (!activeProject) return;
+    setUndoStack((prev) => [...prev.slice(-24), activeProject]);
+    setRedoStack([]);
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === activeProject.id
+          ? { ...nextProject, updatedAt: new Date().toISOString() }
+          : p
+      )
+    );
+    if (toastMessage) showToast(toastMessage);
+  };
+
+  const handleUndoTimeline = () => {
+    if (!activeProject || undoStack.length === 0) return;
+    const prevSnap = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((r) => [...r.slice(-24), activeProject]);
+    setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? prevSnap : p)));
+    showToast(isEn ? 'Undid last edit' : 'Отменено последнее изменение');
+  };
+
+  const handleRedoTimeline = () => {
+    if (!activeProject || redoStack.length === 0) return;
+    const nextSnap = redoStack[redoStack.length - 1];
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((s) => [...s.slice(-24), activeProject]);
+    setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? nextSnap : p)));
+    showToast(isEn ? 'Redid edit' : 'Действие возвращено');
+  };
+
+  const handleExportSrt = () => {
+    if (!activeProject) return;
+    const srt = buildSubtitlesSrt(activeProject);
+    if (!srt.trim()) {
+      showToast(isEn ? 'Add dialogue lines to export SRT' : 'Добавьте реплики к шотам для экспорта субтитров');
+      return;
+    }
+    downloadBlobFile(
+      `${activeProject.title.replace(/\s+/g, '_').toLowerCase() || 'film'}.srt`,
+      srt,
+      'application/x-subrip;charset=utf-8'
+    );
+    showToast(isEn ? 'Subtitles (.srt) exported' : 'Субтитры (.srt) скачаны');
+  };
+
+  const handleCreateNextEpisode = () => {
+    if (!activeProject) return;
+    const nextEp = createNextEpisodeProject(activeProject, lang);
+    setProjects((prev) => [nextEp, ...prev]);
+    setActiveProjectId(nextEp.id);
+    setSelectedSceneId(nextEp.acts[0]?.scenes[0]?.id ?? null);
+    setSelectedShotId(nextEp.shots[0]?.id ?? null);
+    setUndoStack([]);
+    setRedoStack([]);
+    setTimelinePlaying(false);
+    showToast(
+      isEn
+        ? `Episode ${nextEp.seriesBible?.episodeNumber ?? 2} created with cast & recap`
+        : `Создана серия ${nextEp.seriesBible?.episodeNumber ?? 2} с героями, миром и кратким пересказом`
+    );
+  };
 
   const qcFindings = useMemo(
     () => (activeProject ? runProjectQcInspector(activeProject, lang) : []),
@@ -391,7 +466,9 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
       0,
       shots.findIndex((sh) => sh.id === currentShot?.id)
     );
-    const delayMs = Math.max(1200, Math.min(4500, (shots[idx]?.durationSec || 4) * 500));
+    const current = shots[idx];
+    const effDur = current ? getEffectiveShotDuration(current) : 4;
+    const delayMs = Math.max(900, Math.min(6000, effDur * 550));
     const timer = window.setTimeout(() => {
       if (idx + 1 < shots.length) {
         setSelectedShotId(shots[idx + 1].id);
@@ -535,6 +612,8 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
     setActiveProjectId(projectId);
     setSelectedSceneId(found?.acts[0]?.scenes[0]?.id ?? null);
     setSelectedShotId(found?.shots[0]?.id ?? null);
+    setUndoStack([]);
+    setRedoStack([]);
     setTimelinePlaying(false);
   };
 
@@ -797,18 +876,6 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
       activeStep: openFrame2Frame ? 'frame2frame' : p.activeStep,
     }));
     setSelectedShotId(newShotId);
-  };
-
-  const moveShot = (shotId: string, dir: -1 | 1) => {
-    updateProject((p) => {
-      const idx = p.shots.findIndex((s) => s.id === shotId);
-      const nextIdx = idx + dir;
-      if (idx < 0 || nextIdx < 0 || nextIdx >= p.shots.length) return p;
-      const copy = [...p.shots];
-      const [item] = copy.splice(idx, 1);
-      copy.splice(nextIdx, 0, item);
-      return { ...p, shots: copy };
-    });
   };
 
   const handleStepCellAction = (actionId: StepCellActionId) => {
@@ -1257,7 +1324,7 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                 </div>
 
                 {activeProject.mode !== 'photo' && (
-                  <div className="pt-2">
+                  <div className="pt-2 flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={handleAutoBuildScript}
@@ -1268,6 +1335,56 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                         {isEn ? 'Build Script & Acts in 1 Click' : 'Собрать сценарий и акты в 1 клик'}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleCreateNextEpisode}
+                      className="min-h-[46px] px-4 rounded-xl bg-[#111726] hover:bg-[#1A243A] border border-white/[0.1] text-sm font-medium text-[#E7CFA2] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>
+                        {isEn
+                          ? `Next Episode (carry cast)`
+                          : `Новая серия (перенести героев)`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Series Bible & Recap Continuity (Plumar One multi-episode memory) */}
+                {(activeProject.seriesBible || activeProject.mode === 'film') && (
+                  <div className="rounded-2xl bg-[#090D16] border border-white/[0.08] p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#E7CFA2]">
+                        {isEn ? 'Series Bible & Recap' : 'Библия серии и континуитет'}
+                      </span>
+                      <span className="text-[#9B9488] tabular-nums">
+                        {activeProject.seriesBible?.seasonLabel || (isEn ? 'Season 1' : 'Сезон 1')} ·{' '}
+                        {isEn
+                          ? `Episode ${activeProject.seriesBible?.episodeNumber ?? 1}`
+                          : `Серия ${activeProject.seriesBible?.episodeNumber ?? 1}`}
+                      </span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={activeProject.seriesBible?.recap ?? ''}
+                      onChange={(e) =>
+                        updateProject((p) => ({
+                          ...p,
+                          seriesBible: {
+                            episodeNumber: p.seriesBible?.episodeNumber ?? 1,
+                            seasonLabel: p.seriesBible?.seasonLabel ?? (isEn ? 'Season 1' : 'Сезон 1'),
+                            recap: e.target.value,
+                            pinnedNotes: p.seriesBible?.pinnedNotes ?? [],
+                          },
+                        }))
+                      }
+                      placeholder={
+                        isEn
+                          ? 'Previously on… key continuity facts carried automatically into the next episode.'
+                          : 'Что было раньше и что нельзя забыть — автоматически переносится в следующую серию.'
+                      }
+                      className="w-full rounded-xl bg-[#070A12] border border-white/[0.07] px-3 py-2 text-xs text-[#DFD8CA] outline-none resize-y"
+                    />
                   </div>
                 )}
               </div>
@@ -2078,6 +2195,53 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                     );
                   })}
                 </div>
+
+                {/* Expandable 3D Previs & Multicam Blocking Stage for the selected shot */}
+                {currentShot && (
+                  <div className="pt-2 space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => setStoryboardPrevisOpen((v) => !v)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#101624] hover:bg-[#192338] border border-white/[0.09] text-xs font-medium text-[#E7CFA2] inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>
+                        {storyboardPrevisOpen
+                          ? isEn ? 'Hide 3D Previs & Camera Plan' : 'Скрыть 3D-превиз и план камеры'
+                          : isEn
+                            ? `3D Previs & Multicam · ${currentShot.title}`
+                            : `3D-превиз и мультикамера · ${currentShot.title}`}
+                      </span>
+                    </button>
+
+                    {storyboardPrevisOpen && (
+                      <StagePrevisPanel
+                        lang={lang}
+                        shot={currentShot}
+                        heroName={activeSpeaker?.name}
+                        onUpdateShot={(patch) =>
+                          updateProject((p) => ({
+                            ...p,
+                            shots: p.shots.map((s) =>
+                              s.id === currentShot.id ? { ...s, ...patch } : s
+                            ),
+                          }))
+                        }
+                        onCloneMulticam={(preset) => {
+                          const variant = buildMulticamVariant(currentShot, preset, lang);
+                          updateProject((p) => {
+                            const idx = p.shots.findIndex((s) => s.id === currentShot.id);
+                            const copy = [...p.shots];
+                            copy.splice(idx + 1, 0, variant);
+                            return { ...p, shots: copy };
+                          });
+                          setSelectedShotId(variant.id);
+                          showToast(isEn ? 'Multicam angle added' : 'Добавлен ракурс мультикамеры');
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2317,97 +2481,29 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
               </div>
             )}
 
-            {/* STEP 8: TIMELINE */}
+            {/* STEP 8: TIMELINE (Plumar One #m-cut studio) */}
             {activeStepMeta.id === 'timeline' && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setTimelinePlaying((v) => !v)}
-                    className="min-h-[40px] px-4 rounded-xl bg-[#D6B87C] hover:bg-[#E7CFA2] text-[#080A0F] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    {timelinePlaying ? (
-                      <>
-                        <Pause className="w-4 h-4" />
-                        <span>{isEn ? 'Pause' : 'Пауза'}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4" />
-                        <span>{isEn ? 'Play Cut' : 'Посмотреть сборку'}</span>
-                      </>
-                    )}
-                  </button>
-
-                  <span className="text-xs font-mono text-[#C8B99B] tabular-nums">
-                    {formatRuntimeSeconds(totalShotSeconds)}
-                  </span>
-                </div>
-
-                <div className="rounded-xl bg-[#070A12] border border-white/[0.08] p-4 overflow-x-auto">
-                  <div className="flex items-stretch gap-2.5 min-w-max">
-                    {activeProject.shots.map((shot, idx) => {
-                      const active = currentShot?.id === shot.id;
-                      const widthPx = Math.max(120, Math.min(240, shot.durationSec * 24));
-                      return (
-                        <div
-                          key={shot.id}
-                          style={{ width: `${widthPx}px` }}
-                          className={`rounded-xl overflow-hidden border flex flex-col justify-between transition-colors ${
-                            active
-                              ? 'bg-[#182135] border-[#D6B87C]'
-                              : 'bg-[#0F1523] border-white/[0.08]'
-                          }`}
-                        >
-                          {shot.startFrameUrl && (
-                            <img
-                              src={shot.startFrameUrl}
-                              alt=""
-                              className="w-full h-14 object-cover border-b border-white/[0.06]"
-                            />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTimelinePlaying(false);
-                              setSelectedShotId(shot.id);
-                            }}
-                            className="p-2.5 text-left space-y-0.5 cursor-pointer"
-                          >
-                            <div className="text-[11px] font-mono text-[#C8B99B] tabular-nums">
-                              {String(idx + 1).padStart(2, '0')} · {shot.durationSec}s
-                            </div>
-                            <div className="text-xs font-medium text-[#F4EFE6] truncate">
-                              {shot.title}
-                            </div>
-                          </button>
-
-                          <div className="px-2 pb-2 flex items-center justify-between border-t border-white/[0.05] pt-1.5">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveShot(shot.id, -1)}
-                              aria-label={isEn ? 'Move left' : 'Влево'}
-                              className="p-1 text-[#9B9488] hover:text-[#F4EFE6] disabled:opacity-25 cursor-pointer"
-                            >
-                              <ChevronLeft className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === activeProject.shots.length - 1}
-                              onClick={() => moveShot(shot.id, 1)}
-                              aria-label={isEn ? 'Move right' : 'Вправо'}
-                              className="p-1 text-[#9B9488] hover:text-[#F4EFE6] disabled:opacity-25 cursor-pointer"
-                            >
-                              <ChevronRight className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+              <CutTimelineStudio
+                lang={lang}
+                project={activeProject}
+                selectedShotId={currentShot?.id ?? null}
+                timelinePlaying={timelinePlaying}
+                showSubtitles={showSubtitles}
+                canUndo={undoStack.length > 0}
+                canRedo={redoStack.length > 0}
+                onUndo={handleUndoTimeline}
+                onRedo={handleRedoTimeline}
+                onTogglePlay={() => setTimelinePlaying((v) => !v)}
+                onToggleSubtitles={(value) =>
+                  setShowSubtitles((prev) => (typeof value === 'boolean' ? value : !prev))
+                }
+                onSelectShot={(shotId) => {
+                  setTimelinePlaying(false);
+                  setSelectedShotId(shotId);
+                }}
+                onApplyProjectMutation={handleApplyTimelineMutation}
+                onExportSrt={handleExportSrt}
+              />
             )}
 
             {/* STEP 9: EXPORT */}
@@ -2522,6 +2618,15 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                   >
                     <Film className="w-4 h-4 text-[#E7CFA2]" />
                     <span>{isEn ? 'OpenTimelineIO (.otio)' : 'Монтаж DaVinci / Premiere (.otio)'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportSrt}
+                    className="min-h-[44px] px-5 rounded-xl bg-[#111726] hover:bg-[#192238] border border-white/[0.1] text-sm text-[#F4EFE6] inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-[#E7CFA2]" />
+                    <span>{isEn ? 'Subtitles (.srt)' : 'Субтитры (.srt)'}</span>
                   </button>
 
                   <button
@@ -2646,6 +2751,12 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                     loop
                     muted={Boolean(shotAudioUrls[currentShot.id])}
                     playsInline
+                    style={{
+                      filter: getColorGradeFilter(currentShot.colorGrade),
+                      transform: currentShot.cameraRollDeg
+                        ? `scale(1.1) rotate(${currentShot.cameraRollDeg}deg)`
+                        : undefined,
+                    }}
                     className="absolute inset-0 w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/35" />
@@ -2657,17 +2768,22 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                       src={monitorPreviewUrl}
                       alt=""
                       style={{
-                        transform: timelinePlaying
-                          ? currentShot?.cameraMove === 'dolly-in'
-                            ? 'scale(1.12)'
+                        filter: getColorGradeFilter(currentShot?.colorGrade),
+                        transform: `${
+                          timelinePlaying
+                            ? currentShot?.cameraMove === 'dolly-in'
+                              ? 'scale(1.14)'
+                              : currentShot?.cameraMove === 'dolly-out'
+                                ? 'scale(1.02)'
+                                : currentShot?.cameraMove === 'pan' || currentShot?.cameraMove === 'tracking'
+                                  ? 'scale(1.1) translateX(-3%)'
+                                  : 'scale(1.06)'
                             : currentShot?.cameraMove === 'dolly-out'
-                              ? 'scale(1.0)'
-                              : currentShot?.cameraMove === 'pan' || currentShot?.cameraMove === 'tracking'
-                                ? 'scale(1.08) translateX(-3%)'
-                                : 'scale(1.04)'
-                          : currentShot?.cameraMove === 'dolly-out'
-                            ? 'scale(1.1)'
-                            : 'scale(1.0)',
+                              ? 'scale(1.12)'
+                              : currentShot?.cameraRollDeg
+                                ? 'scale(1.12)'
+                                : 'scale(1.0)'
+                        }${currentShot?.cameraRollDeg ? ` rotate(${currentShot.cameraRollDeg}deg)` : ''}`,
                       }}
                       className="absolute inset-0 w-full h-full object-cover transition-transform duration-[2600ms] ease-out will-change-transform"
                     />
@@ -2712,8 +2828,8 @@ export function NaGraniAiStudio({ lang }: NaGraniAiStudioProps) {
                         : 'Загрузите фото или опишите сцену.')}
                   </p>
                 )}
-                {currentShot?.dialogue && (
-                  <p className="text-xs text-[#FFF3D6] italic line-clamp-2 drop-shadow bg-black/45 rounded px-2 py-1">
+                {showSubtitles && currentShot?.dialogue && (
+                  <p className="text-xs text-[#FFF3D6] italic line-clamp-2 drop-shadow bg-black/50 rounded px-2 py-1">
                     «{currentShot.dialogue}»
                   </p>
                 )}

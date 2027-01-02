@@ -196,21 +196,53 @@ std::vector<uint8_t> seal_handshake_packet(const crypto::Bytes32& psk,
   return datagram;
 }
 
-bool looks_like_valid_outer_tag(const crypto::Bytes32& psk,
-                                uint64_t epoch_now_sec,
-                                std::span<const uint8_t> datagram) noexcept {
+bool matches_epoch_bucket(const crypto::EpochTagKey& tag_key,
+                          uint64_t epoch_bucket,
+                          std::span<const uint8_t> datagram) noexcept {
   if (datagram.size() < kOuterHeaderLen + crypto::kTagLen) return false;
   std::array<uint8_t, 16> outer_rand{};
   outer_rand[0] = datagram[0];
   std::memcpy(outer_rand.data() + 1, datagram.data() + 9, 15);
   const auto provided = datagram.subspan(1, 8);
+  const auto expected = crypto::compute_epoch_tag_fast(tag_key, epoch_bucket, outer_rand);
+  return crypto::ct_equal(provided, expected);
+}
+
+bool open_handshake_packet_at_bucket(const crypto::Bytes32& psk,
+                                     const crypto::EpochTagKey& tag_key,
+                                     uint64_t epoch_bucket,
+                                     std::span<const uint8_t> datagram,
+                                     DecodedPacket& out_pkt) {
+  if (!matches_epoch_bucket(tag_key, epoch_bucket, datagram)) return false;
+  std::array<uint8_t, 16> outer_rand{};
+  outer_rand[0] = datagram[0];
+  std::memcpy(outer_rand.data() + 1, datagram.data() + 9, 15);
+
+  crypto::Nonce12 aead_nonce{};
+  std::memcpy(aead_nonce.data(), outer_rand.data() + 4, 12);
+
+  std::vector<uint8_t> plain;
+  if (!crypto::aead_decrypt(plain, psk, aead_nonce,
+                            datagram.subspan(0, kOuterHeaderLen),
+                            datagram.subspan(kOuterHeaderLen))) {
+    return false;
+  }
+  return parse_inner_plaintext(plain, out_pkt);
+}
+
+bool looks_like_valid_outer_tag(const crypto::Bytes32& psk,
+                                uint64_t epoch_now_sec,
+                                std::span<const uint8_t> datagram) noexcept {
+  if (datagram.size() < kOuterHeaderLen + crypto::kTagLen) return false;
+  const auto tag_key = crypto::prepare_epoch_tag_key(psk);
   const uint64_t base_bucket = epoch_now_sec / 30u;
-  // Accept +/- 10 buckets (+/- 5 minutes clock skew) to prevent false handshake drops on mobile devices
-  for (int64_t delta = -10; delta <= 10; ++delta) {
+  // Accept +/- 10 buckets (+/- 5 minutes clock skew); check outward from 0 so synced phones match first
+  static constexpr int64_t kBucketOrder[21] = {
+      0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6, -7, 7, -8, 8, -9, 9, -10, 10};
+  for (int64_t delta : kBucketOrder) {
     if (delta < 0 && static_cast<uint64_t>(-delta) > base_bucket) continue;
     const uint64_t bucket = static_cast<uint64_t>(static_cast<int64_t>(base_bucket) + delta);
-    const auto expected = crypto::compute_epoch_tag(psk, bucket, outer_rand);
-    if (crypto::ct_equal(provided, expected)) return true;
+    if (matches_epoch_bucket(tag_key, bucket, datagram)) return true;
   }
   return false;
 }

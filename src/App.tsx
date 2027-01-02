@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { AmbassadorSupportSheet } from './components/AmbassadorSupportSheet';
+import { ChannelGateModal } from './components/ChannelGateModal';
 import { DoveFlight } from './components/DoveFlight';
 import { HexagonShaderButton } from './components/HexagonShaderButton';
 import type { GuestCallEntry } from './components/messenger/MessengerHub';
@@ -34,15 +35,21 @@ import {
 import { pickNextVerseIndex, SYNODAL_VERSES } from './data/bibleVerses';
 import { getVerseStudy } from './data/verseDeepDives';
 import {
+  fetchChannelGateChallenge,
+  fetchChannelGateStatus,
   isNativeAndroidBridgeAvailable,
+  parseChannelGatePayload,
   parseNativeVpnStatus,
+  readNativeChannelGateInfo,
   readNativeStatusRaw,
   requestNativeToggleVpn,
   syncNativeBypassPackages,
   syncNativeKillSwitch,
   syncNativeRouteMode,
+  triggerNativeChannelGateRefresh,
   triggerNativeHaptic,
 } from './services/piligrimNative';
+import type { ChannelGateState } from './services/piligrimNative';
 import type {
   AppLanguage,
   AppTab,
@@ -179,6 +186,26 @@ export default function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<'ambassador' | 'support'>('ambassador');
   const [disclosureOpen, setDisclosureOpen] = useState(false);
+  const [channelGate, setChannelGate] = useState<ChannelGateState>(() => {
+    const cached = readNativeChannelGateInfo();
+    return (
+      cached ?? {
+        gateEnabled: false,
+        gateRequired: false,
+        isFounder: false,
+        founderRank: 0,
+        founderLimit: 50,
+        verified: false,
+        channelUrl: '',
+        botUsername: '',
+        botDeepLink: '',
+      }
+    );
+  });
+  const [gateModalOpen, setGateModalOpen] = useState(false);
+  const [gateLoading, setGateLoading] = useState(false);
+  const [gateChecking, setGateChecking] = useState(false);
+  const [gateFeedback, setGateFeedback] = useState<string | null>(null);
   const [onboardingDone, setOnboardingDone] = useState<boolean>(() => {
     if (appProfile !== 'vpn') return true;
     try {
@@ -262,6 +289,28 @@ export default function App() {
     };
   }, [rotateVerse]);
 
+  const openChannelGateWithChallenge = useCallback(async () => {
+    setGateFeedback(null);
+    setGateModalOpen(true);
+    setGateLoading(true);
+    try {
+      const challenge = await fetchChannelGateChallenge();
+      if (challenge) {
+        setChannelGate((prev) => ({
+          ...prev,
+          ...challenge,
+          botDeepLink: challenge.botDeepLink || prev.botDeepLink,
+        }));
+        if (!challenge.gateRequired || challenge.isFounder || challenge.verified) {
+          setGateModalOpen(false);
+          triggerNativeChannelGateRefresh();
+        }
+      }
+    } finally {
+      setGateLoading(false);
+    }
+  }, []);
+
   // Real-time Android VpnService status synchronization (MainActivity -> window.syncVpnStatus)
   useEffect(() => {
     const applyNativeStatus = (raw: string | null | undefined) => {
@@ -271,6 +320,9 @@ export default function App() {
       prevConnStateRef.current = parsed.connState;
       setConnState(parsed.connState);
       setConnError(parsed.errorText ?? null);
+      if (parsed.gateRequired) {
+        void openChannelGateWithChallenge();
+      }
       if (parsed.connState === 'connected' && prevState !== 'connected') {
         setDoveBurstId((n) => n + 1);
       }
@@ -279,15 +331,31 @@ export default function App() {
     window.syncVpnStatus = (rawStatus: string) => {
       applyNativeStatus(rawStatus);
     };
+    window.onChannelGateUpdate = (rawJson: string) => {
+      const parsedGate = parseChannelGatePayload(rawJson);
+      if (parsedGate) {
+        setChannelGate((prev) => ({
+          ...prev,
+          ...parsedGate,
+          botDeepLink: parsedGate.botDeepLink || prev.botDeepLink,
+        }));
+      }
+    };
 
     if (isNativeAndroidBridgeAvailable()) {
       applyNativeStatus(readNativeStatusRaw());
+      const cachedGate = readNativeChannelGateInfo();
+      if (cachedGate) {
+        setChannelGate((prev) => ({ ...prev, ...cachedGate }));
+      }
+      triggerNativeChannelGateRefresh();
     }
 
     return () => {
       delete window.syncVpnStatus;
+      delete window.onChannelGateUpdate;
     };
-  }, []);
+  }, [openChannelGateWithChallenge]);
 
   // Dock the central hexagon button into the Tunnel bottom bar shortly after connection activates
   useEffect(() => {
@@ -303,6 +371,10 @@ export default function App() {
 
   const startTunnelFlow = () => {
     setConnError(null);
+    if (channelGate.gateRequired && !channelGate.isFounder && !channelGate.verified) {
+      void openChannelGateWithChallenge();
+      return;
+    }
     if (isNativeAndroidBridgeAvailable()) {
       setConnState('connecting');
       prevConnStateRef.current = 'connecting';
@@ -316,6 +388,43 @@ export default function App() {
       prevConnStateRef.current = 'connected';
       setDoveBurstId((n) => n + 1);
     }, 450);
+  };
+
+  const handleVerifyChannelGate = async () => {
+    triggerNativeHaptic();
+    setGateChecking(true);
+    setGateFeedback(null);
+    try {
+      const status = await fetchChannelGateStatus();
+      if (status) {
+        setChannelGate((prev) => ({
+          ...prev,
+          ...status,
+          botDeepLink: status.botDeepLink || prev.botDeepLink,
+        }));
+        if (!status.gateRequired || status.isFounder || status.verified) {
+          triggerNativeChannelGateRefresh();
+          setGateModalOpen(false);
+          if (isNativeAndroidBridgeAvailable()) {
+            setConnState('connecting');
+            prevConnStateRef.current = 'connecting';
+            requestNativeToggleVpn();
+          } else {
+            setConnState('connected');
+            prevConnStateRef.current = 'connected';
+            setDoveBurstId((n) => n + 1);
+          }
+          return;
+        }
+      }
+      setGateFeedback(
+        isEn
+          ? 'Not confirmed yet. Subscribe to the channel, press "2. Confirm via bot" and tap Start in Telegram, then check again.'
+          : 'Подписка пока не подтверждена. Подпишитесь на канал, нажмите «2. Подтвердить в боте» (и Start в Telegram), затем проверьте ещё раз.'
+      );
+    } finally {
+      setGateChecking(false);
+    }
   };
 
   const handleToggleTunnel = () => {
@@ -715,6 +824,16 @@ export default function App() {
                         </span>
                         <span aria-hidden="true" className="text-[#7E7A72]">·</span>
                         <span className="text-xs font-mono text-[#CFC7B7]">{protocolMode}</span>
+                        {channelGate.isFounder && (
+                          <>
+                            <span aria-hidden="true" className="text-[#7E7A72]">·</span>
+                            <span className="text-xs text-[#E7CFA2]">
+                              {isEn
+                                ? `First ${channelGate.founderLimit} · Free forever`
+                                : `Первые ${channelGate.founderLimit} · Бесплатно навсегда`}
+                            </span>
+                          </>
+                        )}
                         {connError && connState === 'disconnected' && (
                           <>
                             <span aria-hidden="true" className="text-[#7E7A72]">·</span>
@@ -888,6 +1007,13 @@ export default function App() {
                     <p className="font-luxury text-xl sm:text-2xl font-medium tracking-[0.04em] text-[#EFE6D5]">
                       Дорогу осилит идущий
                     </p>
+                    {channelGate.isFounder && (
+                      <p className="text-[11px] tracking-wide text-[#E7CFA2]/90">
+                        {isEn
+                          ? `First ${channelGate.founderLimit} · Free forever`
+                          : `Первые ${channelGate.founderLimit} · Бесплатно навсегда`}
+                      </p>
+                    )}
 
                     {connError && connState === 'disconnected' && (
                       <div className="pt-1 flex justify-center">
@@ -1116,6 +1242,19 @@ export default function App() {
         onClose={() => setSheetOpen(false)}
         lang={lang}
         appProfile={appProfile}
+      />
+
+      {/* One-time Telegram Channel Verification Gate (users #51+) */}
+      <ChannelGateModal
+        open={gateModalOpen}
+        lang={lang}
+        gate={channelGate}
+        loading={gateLoading}
+        checking={gateChecking}
+        feedbackText={gateFeedback}
+        onClose={() => setGateModalOpen(false)}
+        onVerify={() => void handleVerifyChannelGate()}
+        onRequestNewLink={() => void openChannelGateWithChallenge()}
       />
 
       {/* Google Play VpnService Prominent Disclosure Dialog */}

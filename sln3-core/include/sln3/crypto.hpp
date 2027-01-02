@@ -70,10 +70,22 @@ bool aead_decrypt(std::vector<uint8_t>& out_plaintext,
 // Builds a deterministic 96-bit AEAD nonce: 4-byte domain salt || 8-byte little-endian counter
 Nonce12 make_counter_nonce(uint32_t direction_salt, uint64_t counter) noexcept;
 
+// Precomputed HMAC-SHA256 inner/outer midstates for a 32-byte PSK (cuts epoch tag cost by 2x)
+struct EpochTagKey {
+  std::array<uint32_t, 8> inner_h{};
+  std::array<uint32_t, 8> outer_h{};
+};
+
+EpochTagKey prepare_epoch_tag_key(const Bytes32& psk) noexcept;
+
 // Zero-signature 8-byte epoch tag: HMAC-SHA256(psk, "SLN3-EPOCH" || be64(epoch) || nonce16)[0..7]
 std::array<uint8_t, kEpochTagLen> compute_epoch_tag(const Bytes32& psk,
                                                     uint64_t epoch_bucket,
                                                     std::span<const uint8_t> nonce16) noexcept;
+
+std::array<uint8_t, kEpochTagLen> compute_epoch_tag_fast(const EpochTagKey& key,
+                                                         uint64_t epoch_bucket,
+                                                         std::span<const uint8_t> nonce16) noexcept;
 
 // Optional FIPS-203 ML-KEM-1024 hybrid wrapper (uses liboqs when SLN3_HAS_LIBOQS is defined)
 struct PqKeyPair {

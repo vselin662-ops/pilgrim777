@@ -217,7 +217,7 @@ class Sln1VpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer("1.1.1.1")
             .addDnsServer("8.8.8.8")
-            .setMtu(1260)
+            .setMtu(1240)
 
         if (includeIpv6Sinkhole) {
             builder.addAddress("fd00::2", 128)

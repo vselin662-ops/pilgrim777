@@ -1,12 +1,16 @@
 import type { AppLanguage } from '../types/piligrim';
 import type {
+  CameraHeight,
+  CameraLensMm,
   CameraMove,
+  CutTransitionType,
   FilmAct,
   FilmAspectRatio,
   FilmProject,
   FilmShot,
   FilmStepId,
   ResolutionTarget,
+  ShotColorGrade,
   ShotPlan,
   ShotProductionMode,
   ShotStatus,
@@ -167,6 +171,100 @@ export const SHOT_STATUS_LABELS: Record<ShotStatus, { ru: string; en: string }> 
   audio: { ru: 'Озвучено', en: 'Voiced' },
   timeline: { ru: 'В монтаже', en: 'In cut' },
 };
+
+export const CAMERA_HEIGHT_LABELS: Record<CameraHeight, { ru: string; en: string }> = {
+  low: { ru: 'Снизу вверх', en: 'Low angle' },
+  eye: { ru: 'Уровень глаз', en: 'Eye level' },
+  high: { ru: 'Сверху вниз', en: 'High angle' },
+  'birds-eye': { ru: 'Птичий полёт', en: 'Bird’s eye' },
+};
+
+export const CAMERA_LENS_OPTIONS: Array<{ mm: CameraLensMm; ru: string; en: string }> = [
+  { mm: 24, ru: '24 мм · Широкий', en: '24mm · Wide' },
+  { mm: 35, ru: '35 мм · Кино', en: '35mm · Classic' },
+  { mm: 50, ru: '50 мм · Взгляд', en: '50mm · Natural' },
+  { mm: 85, ru: '85 мм · Портрет', en: '85mm · Portrait' },
+  { mm: 135, ru: '135 мм · Теле', en: '135mm · Tele' },
+];
+
+export const CUT_TRANSITION_LABELS: Record<CutTransitionType, { ru: string; en: string }> = {
+  cut: { ru: 'Прямая склейка', en: 'Hard cut' },
+  crossfade: { ru: 'Наплыв', en: 'Crossfade' },
+  'fade-black': { ru: 'Через чёрный', en: 'Fade black' },
+  whip: { ru: 'Хлёсткий сдвиг', en: 'Whip pan' },
+  'j-cut': { ru: 'J-cut (звук раньше)', en: 'J-cut (audio lead)' },
+  'l-cut': { ru: 'L-cut (звук дальше)', en: 'L-cut (audio trail)' },
+};
+
+export const COLOR_GRADE_LABELS: Record<ShotColorGrade, { ru: string; en: string }> = {
+  natural: { ru: 'Натуральный', en: 'Natural' },
+  'warm-gold': { ru: 'Тёплое золото', en: 'Warm gold' },
+  noir: { ru: 'Нуар (ч/б)', en: 'Noir B&W' },
+  'teal-orange': { ru: 'Киноконтраст', en: 'Teal & Amber' },
+  dawn: { ru: 'Мягкий рассвет', en: 'Soft dawn' },
+};
+
+export function getColorGradeFilter(grade?: ShotColorGrade): string {
+  switch (grade) {
+    case 'warm-gold':
+      return 'sepia(0.22) saturate(1.18) contrast(1.06)';
+    case 'noir':
+      return 'grayscale(1) contrast(1.22) brightness(0.96)';
+    case 'teal-orange':
+      return 'contrast(1.15) saturate(1.12) hue-rotate(-6deg)';
+    case 'dawn':
+      return 'brightness(1.07) saturate(0.92) sepia(0.12)';
+    case 'natural':
+    default:
+      return 'none';
+  }
+}
+
+export function createNextEpisodeProject(source: FilmProject, lang: AppLanguage): FilmProject {
+  const isEn = lang === 'en';
+  const prevEp = source.seriesBible?.episodeNumber ?? 1;
+  const nextEp = prevEp + 1;
+  const baseTitle = source.title.replace(/\s*(?:·|—|-)?\s*(?:Серия|Episode|Ep\.?)\s*\d+$/i, '').trim();
+  const prevSummary = source.logline.trim() || source.acts.flatMap((a) => a.scenes.map((s) => s.title)).slice(0, 3).join(', ');
+  const prevRecap = source.seriesBible?.recap?.trim();
+  const recap = prevRecap
+    ? `${prevRecap}\n${isEn ? `Episode ${prevEp}` : `Серия ${prevEp}`}: ${prevSummary}`
+    : `${isEn ? `Episode ${prevEp}` : `Серия ${prevEp}`}: ${prevSummary}`;
+
+  const draft: FilmProject = {
+    id: makeId('prj'),
+    mode: source.mode === 'photo' || source.mode === 'frame2frame' ? 'short' : source.mode,
+    title: `${baseTitle || (isEn ? 'Series' : 'Сериал')} · ${isEn ? `Ep. ${nextEp}` : `Серия ${nextEp}`}`,
+    logline: '',
+    genre: source.genre,
+    targetMinutes: source.targetMinutes,
+    targetSeconds: source.targetSeconds,
+    aspectRatio: source.aspectRatio,
+    resolution: source.resolution,
+    visualStyle: source.visualStyle,
+    tone: source.tone,
+    activeStep: 'idea',
+    updatedAt: new Date().toISOString(),
+    seriesBible: {
+      episodeNumber: nextEp,
+      seasonLabel: source.seriesBible?.seasonLabel ?? (isEn ? 'Season 1' : 'Сезон 1'),
+      recap: recap.slice(0, 1200),
+      pinnedNotes: [...(source.seriesBible?.pinnedNotes ?? [])],
+    },
+    characters: source.characters.map((c) => ({ ...c })),
+    locations: source.locations.map((l) => ({ ...l })),
+    acts: [],
+    shots: [],
+    soundCues: [],
+  };
+  draft.acts = generateStructuredActs(draft, lang);
+  const firstAct = draft.acts[0];
+  const firstScene = firstAct?.scenes[0];
+  if (firstAct && firstScene) {
+    draft.shots = generateShotsForScene(draft, firstAct.id, firstScene.id, lang).slice(0, 2);
+  }
+  return draft;
+}
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
